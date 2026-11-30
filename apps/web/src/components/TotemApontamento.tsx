@@ -447,7 +447,7 @@ function TelaInicio({
               <FotosPedido fotos={op.fotos?.length ? op.fotos : op.foto ? [op.foto] : []} grande />
               <div className="grid flex-1 grid-cols-2 gap-3">
                 <Destaque rotulo="MAC" valor={op.mac} />
-                <Destaque rotulo="PO" valor={op.po} />
+                <Destaque rotulo="PO" valor={op.po} azul />
                 <Destaque rotulo="Desenho" valor={op.desenho} pequeno />
                 <Destaque rotulo="Quantidade" valor={`${fmtQtd(op.quantidade)} peças`} pequeno />
               </div>
@@ -560,11 +560,11 @@ function Status({ a }: { a: Apontamento }) {
   );
 }
 
-function Destaque({ rotulo, valor, pequeno }: { rotulo: string; valor: string | null; pequeno?: boolean }) {
+function Destaque({ rotulo, valor, pequeno, azul }: { rotulo: string; valor: string | null; pequeno?: boolean; azul?: boolean }) {
   return (
-    <div className="min-w-0 rounded-xl bg-teal-400/10 px-4 py-3 ring-1 ring-teal-400/30">
-      <p className="text-xs font-semibold uppercase tracking-widest text-teal-200/80">{rotulo}</p>
-      <p className={`break-words font-mono font-black leading-tight text-white ${pequeno ? "text-xl" : "text-3xl"}`}>{valor || "—"}</p>
+    <div className={`min-w-0 rounded-xl px-4 py-3 ring-1 ${azul ? "bg-sky-400/10 ring-sky-400/40" : "bg-teal-400/10 ring-teal-400/30"}`}>
+      <p className={`text-xs font-semibold uppercase tracking-widest ${azul ? "text-sky-200/80" : "text-teal-200/80"}`}>{rotulo}</p>
+      <p className={`font-mono font-black leading-tight ${azul ? "break-all text-sky-300" : "break-words text-white"} ${pequeno ? "text-xl" : "text-3xl"}`}>{valor || "—"}</p>
     </div>
   );
 }
@@ -734,8 +734,10 @@ function ListaOrdens({
                 </span>
                 <strong className="line-clamp-1 text-xl">{o.descricao}</strong>
                 <span className="truncate text-sm text-slate-300">
-                  MAC {o.mac ?? "—"} · Des. {o.desenho ?? "—"} · PO {o.po ?? "—"}
+                  MAC {o.mac ?? "—"} · Des. {o.desenho ?? "—"}
                 </span>
+                {/* 30/11/2026 (pedido do usuário): número do pedido inteiro, em azul. */}
+                <span className="break-all font-mono text-base font-bold text-sky-300">PO {o.po ?? "—"}</span>
                 <span className="truncate text-sm text-slate-400">
                   {prox ? `Próxima: ${prox.posicao} ${prox.operacao_desc ?? ""} · ${prox.centro ?? ""}` : "Sem etapa pendente"}
                   {dias !== null && <span className={dias < 0 ? "font-bold text-red-300" : dias <= 3 ? "text-amber-200" : ""}> · prazo {fmtData(o.prazo)}</span>}
@@ -767,8 +769,9 @@ function TelaOrdem({ s, op, ocupado, voltar, iniciar }: { s: Sessao; op: OP; ocu
         <div className="min-w-0 flex-1">
           <Rotulo>Passo 3 · {numeroOP(op.numero)}</Rotulo>
           <h2 className="text-3xl font-bold leading-tight">{op.descricao}</h2>
+          <p className="mt-1 break-all font-mono text-2xl font-black text-sky-300">PO {op.po ?? "—"}</p>
           <p className="text-base text-slate-400">
-            {fmtQtd(op.quantidade)} peças · desenho {op.desenho ?? "—"} · MAC {op.mac ?? "—"} · PO {op.po ?? "—"} · prazo {fmtData(op.prazo)}
+            {fmtQtd(op.quantidade)} peças · desenho {op.desenho ?? "—"} · MAC {op.mac ?? "—"} · prazo {fmtData(op.prazo)}
           </p>
           {op.observacao && <p className="mt-2 rounded-lg bg-amber-400/10 px-3 py-1.5 text-base text-amber-100">{op.observacao}</p>}
         </div>
