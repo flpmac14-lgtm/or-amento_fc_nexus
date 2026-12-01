@@ -137,9 +137,9 @@ export type RespostaReforma = {
 };
 
 // ── Prontidão (servidor) ────────────────────────────────────────────────
-type DocResumo = Pick<
+export type DocResumo = Pick<
   DocXml,
-  "chave" | "dt_emissao" | "emit_cnpj" | "emit_nome" | "emit_uf" | "emit_crt" | "vlr_total" | "tem_ibscbs" | "cst_ibscbs" | "vlr_cbs"
+  "chave" | "dt_emissao" | "emit_cnpj" | "emit_nome" | "emit_uf" | "emit_crt" | "vlr_total" | "tem_ibscbs" | "cst_ibscbs" | "cclasstrib" | "vlr_cbs" | "vlr_ibs"
 >;
 
 export function prontidao(docs: DocResumo[], acomp: Record<string, Acompanhamento>): Fornecedor[] {
@@ -198,6 +198,55 @@ export function prontidao(docs: DocResumo[], acomp: Record<string, Acompanhament
       };
     })
     .sort((a, b) => ordem.get(a.situacao)! - ordem.get(b.situacao)! || b.valor_2026 - a.valor_2026);
+}
+
+/** Resumo completo da aba (usado pela rota /api/reforma e pelo gerador de PDF). */
+export function montarResposta(
+  docs: DocResumo[],
+  acomp: Record<string, Acompanhamento>,
+  erp: Set<string>,
+  importacoes: Importacao[],
+): RespostaReforma {
+  const n = (v: unknown) => Number(v ?? 0);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const fornecedores = prontidao(docs, acomp);
+  const d26 = docs.filter((d) => (d.dt_emissao ?? "").slice(0, 10) >= DESDE_REFORMA);
+  const porMes = new Map<string, { docs: number; com_grupo: number; valor: number; cbs: number; ibs: number }>();
+  const cst = new Map<string, number>();
+  for (const d of d26) {
+    const k = String(d.dt_emissao).slice(0, 7);
+    const m = porMes.get(k) ?? { docs: 0, com_grupo: 0, valor: 0, cbs: 0, ibs: 0 };
+    m.docs++;
+    m.valor += n(d.vlr_total);
+    if (d.tem_ibscbs) {
+      m.com_grupo++;
+      m.cbs += n(d.vlr_cbs);
+      m.ibs += n(d.vlr_ibs);
+      const c = `${d.cst_ibscbs ?? "?"} / ${d.cclasstrib ?? "?"}`;
+      cst.set(c, (cst.get(c) ?? 0) + 1);
+    }
+    porMes.set(k, m);
+  }
+  const com = d26.filter((d) => d.tem_ibscbs);
+  const ativos = fornecedores.filter((f) => f.docs_2026 > 0);
+  return {
+    fornecedores: ativos,
+    por_mes: [...porMes.entries()].sort().map(([mes, m]) => ({ mes, ...m, valor: r2(m.valor), cbs: r2(m.cbs), ibs: r2(m.ibs) })),
+    cst: [...cst.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([c, q]) => ({ cst: c, docs: q })),
+    totais: {
+      docs_2026: d26.length,
+      com_grupo_2026: com.length,
+      valor_2026: r2(d26.reduce((s, d) => s + n(d.vlr_total), 0)),
+      valor_com_grupo_2026: r2(com.reduce((s, d) => s + n(d.vlr_total), 0)),
+      cbs_2026: r2(com.reduce((s, d) => s + n(d.vlr_cbs), 0)),
+      ibs_2026: r2(com.reduce((s, d) => s + n(d.vlr_ibs), 0)),
+      fornecedores_2026: ativos.length,
+      a_cobrar: fornecedores.filter((f) => f.cobrar).length,
+      erp_sincronizado: erp.size > 0,
+      sem_erp_2026: erp.size ? d26.filter((d) => !erp.has(d.chave)).length : null,
+    },
+    importacoes,
+  };
 }
 
 // ── Leitura do XML no navegador (mesma regra do reforma_xml.py) ─────────

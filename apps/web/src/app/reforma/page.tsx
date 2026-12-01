@@ -25,6 +25,7 @@ import {
   type RespostaReforma,
   type Situacao,
 } from "@/lib/reforma";
+import { gerarPdfReforma, nomePdfReforma, textoWhatsAppReforma, type DocSemErp, type TipoPdfReforma } from "@/lib/reformaPdf";
 
 type Aba = "geral" | "fornecedores" | "cobrar" | "sectra" | "importar" | "relatorios" | "automacoes";
 const ABAS: [Aba, string][] = [
@@ -289,6 +290,48 @@ export default function PaginaReforma() {
   }, [forn]);
   const ultImport = dados?.importacoes.find((i) => i.tipo === "xml");
 
+  // PDF pra diretoria / Compras (pedido do usuário, 01/12/2026). Celular: abre o
+  // Compartilhar com o PDF anexado (WhatsApp aparece). PC: baixa o PDF e, se for
+  // pra WhatsApp, abre o WhatsApp Web com o resumo em texto pra anexar o arquivo.
+  async function pdf(tipo: TipoPdfReforma, whatsapp: boolean) {
+    if (!dados) return;
+    setBaixando(`pdf-${tipo}`);
+    try {
+      let semErpDocs: DocSemErp[] | null = null;
+      if (tipo === "sem-erp") {
+        const r = await api<{ erp_sincronizado: boolean; documentos: DocSemErp[] }>("/api/reforma?sem_erp=1");
+        if (!r.erp_sincronizado) throw new Error("As entradas do Sectra ainda não foram sincronizadas pelo script local.");
+        semErpDocs = r.documentos;
+      }
+      const logo = await fetch("/macfab-logo-alta.png")
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => (b ? new Uint8Array(b) : null))
+        .catch(() => null);
+      const bytes = await gerarPdfReforma(tipo, dados, { logo, semErp: semErpDocs });
+      const arquivo = new File([bytes as BlobPart], nomePdfReforma(tipo), { type: "application/pdf" });
+      const texto = textoWhatsAppReforma(tipo, dados);
+      if (whatsapp && navigator.canShare?.({ files: [arquivo] })) {
+        try {
+          await navigator.share({ files: [arquivo], title: arquivo.name, text: texto });
+          return;
+        } catch (e) {
+          if ((e as Error).name === "AbortError") return;
+        }
+      }
+      const url = URL.createObjectURL(arquivo);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = arquivo.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (whatsapp) window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setBaixando("");
+    }
+  }
+
   if (permitido === false)
     return (
       <AppShell titulo="Reforma Tributária">
@@ -307,9 +350,21 @@ export default function PaginaReforma() {
             : "IBS/CBS · CBS integral em 2027"
       }
       acoes={
-        <button type="button" onClick={carregar} className={classeBotaoCabecalho} title="Atualizar">
-          ⟳<span className="hidden sm:inline"> Atualizar</span>
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => pdf("diretoria", true)}
+            disabled={!dados || !!baixando}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-green-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-green-800 disabled:opacity-50 dark:bg-cyan-600 dark:hover:bg-cyan-700"
+            title="Gera o relatório da diretoria em PDF e abre o WhatsApp"
+          >
+            {baixando === "pdf-diretoria" ? "Gerando…" : "📄"}
+            <span className="hidden sm:inline"> PDF diretoria</span>
+          </button>
+          <button type="button" onClick={carregar} className={classeBotaoCabecalho} title="Atualizar">
+            ⟳<span className="hidden sm:inline"> Atualizar</span>
+          </button>
+        </>
       }
     >
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-3 sm:p-5">
@@ -607,6 +662,36 @@ export default function PaginaReforma() {
 
         {/* RELATÓRIOS */}
         {dados && aba === "relatorios" && (
+          <>
+          <h2 className="text-sm font-bold uppercase tracking-wide text-stone-700 dark:text-slate-300">Para enviar (PDF)</h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {(
+              [
+                ["diretoria", "Relatório para a diretoria", "2 páginas: números principais, leitura rápida, evolução mês a mês, situação dos fornecedores, quem cobrar e próximos passos.", true],
+                ["cobranca", "Fornecedores a cobrar", "Lista pra Compras/Comercial com situação, notas sem o grupo IBS/CBS, valor e status do contato.", false],
+                ["sem-erp", "Notas sem entrada no Sectra", "Notas recebidas em 2026 sem lançamento no ERP — pro Fiscal conferir.", false],
+              ] as const
+            ).map(([tipo, titulo, texto, destaque]) => (
+              <div key={tipo} className={`${cartao} flex flex-col gap-2 ${destaque ? "border-green-600 ring-1 ring-green-600/30 dark:border-cyan-500 dark:ring-cyan-500/30" : ""}`}>
+                <h3 className="font-bold text-stone-900 dark:text-white">📄 {titulo}</h3>
+                <p className="flex-1 text-sm text-stone-500 dark:text-slate-400">{texto}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => pdf(tipo, true)}
+                    disabled={!!baixando}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-sm font-bold text-white hover:brightness-95 disabled:opacity-50"
+                  >
+                    {baixando === `pdf-${tipo}` ? "Gerando…" : "Enviar no WhatsApp"}
+                  </button>
+                  <button type="button" onClick={() => pdf(tipo, false)} disabled={!!baixando} className={classeBotaoCabecalho}>
+                    ⬇ Baixar PDF
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <h2 className="mt-2 text-sm font-bold uppercase tracking-wide text-stone-700 dark:text-slate-300">Para analisar (Excel)</h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {(
               [
@@ -625,6 +710,10 @@ export default function PaginaReforma() {
               </div>
             ))}
           </div>
+          <p className="text-xs text-stone-500 dark:text-slate-400">
+            No celular o botão verde abre o Compartilhar com o PDF já anexado (escolha o WhatsApp). No computador o PDF é baixado e o WhatsApp Web abre com o resumo — é só anexar o arquivo.
+          </p>
+          </>
         )}
 
         {/* AUTOMAÇÕES */}

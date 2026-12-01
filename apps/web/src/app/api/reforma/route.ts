@@ -7,7 +7,7 @@ import {
   DESDE_REFORMA,
   STATUS_COBRANCA,
   podeVerReforma,
-  prontidao,
+  montarResposta,
   type Acompanhamento,
   type RespostaReforma,
 } from "@/lib/reforma";
@@ -64,8 +64,6 @@ function acompDeLinha(r: Record<string, unknown>): Acompanhamento {
   };
 }
 
-const n = (v: unknown) => Number(v ?? 0);
-
 export async function GET(request: NextRequest) {
   if (!(await usuario())) return negado();
   const p = new URL(request.url).searchParams;
@@ -106,44 +104,8 @@ export async function GET(request: NextRequest) {
     ]);
     const acomp: Record<string, Acompanhamento> = {};
     for (const r of acompRows) acomp[r.cnpj as string] = acompDeLinha(r);
-    const fornecedores = prontidao(docs as never, acomp);
-    const d26 = docs.filter((d) => (d.dt_emissao ?? "").slice(0, 10) >= DESDE_REFORMA);
-    const porMes = new Map<string, { docs: number; com_grupo: number; valor: number; cbs: number; ibs: number }>();
-    const cst = new Map<string, number>();
-    for (const d of d26) {
-      const k = String(d.dt_emissao).slice(0, 7);
-      const m = porMes.get(k) ?? { docs: 0, com_grupo: 0, valor: 0, cbs: 0, ibs: 0 };
-      m.docs++;
-      m.valor += n(d.vlr_total);
-      if (d.tem_ibscbs) {
-        m.com_grupo++;
-        m.cbs += n(d.vlr_cbs);
-        m.ibs += n(d.vlr_ibs);
-        const c = `${d.cst_ibscbs ?? "?"} / ${d.cclasstrib ?? "?"}`;
-        cst.set(c, (cst.get(c) ?? 0) + 1);
-      }
-      porMes.set(k, m);
-    }
-    const com = d26.filter((d) => d.tem_ibscbs);
-    const r2 = (v: number) => Math.round(v * 100) / 100;
-    const resposta: RespostaReforma = {
-      fornecedores: fornecedores.filter((f) => f.docs_2026 > 0),
-      por_mes: [...porMes.entries()].sort().map(([mes, m]) => ({ mes, ...m, valor: r2(m.valor), cbs: r2(m.cbs), ibs: r2(m.ibs) })),
-      cst: [...cst.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([c, q]) => ({ cst: c, docs: q })),
-      totais: {
-        docs_2026: d26.length,
-        com_grupo_2026: com.length,
-        valor_2026: r2(d26.reduce((s, d) => s + n(d.vlr_total), 0)),
-        valor_com_grupo_2026: r2(com.reduce((s, d) => s + n(d.vlr_total), 0)),
-        cbs_2026: r2(com.reduce((s, d) => s + n(d.vlr_cbs), 0)),
-        ibs_2026: r2(com.reduce((s, d) => s + n(d.vlr_ibs), 0)),
-        fornecedores_2026: fornecedores.filter((f) => f.docs_2026 > 0).length,
-        a_cobrar: fornecedores.filter((f) => f.cobrar).length,
-        erp_sincronizado: erp.size > 0,
-        sem_erp_2026: erp.size ? d26.filter((d) => !erp.has(d.chave)).length : null,
-      },
-      importacoes: (imp.data ?? []).map((i) => ({ ...i, erros: Array.isArray(i.erros) ? i.erros.length : 0 })) as RespostaReforma["importacoes"],
-    };
+    const importacoes = (imp.data ?? []).map((i) => ({ ...i, erros: Array.isArray(i.erros) ? i.erros.length : 0 })) as RespostaReforma["importacoes"];
+    const resposta = montarResposta(docs as never, acomp, erp, importacoes);
     return NextResponse.json(resposta, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });
