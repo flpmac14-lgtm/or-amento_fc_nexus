@@ -42,6 +42,7 @@ from sincronizar_financeiro import sincronizar_compras, sincronizar_notas_pedido
 from sincronizar_financeiro import sincronizar_pedidos as sincronizar_pedidos_venda  # noqa: E402
 from sincronizar_certificados import sincronizar_se_mudou as sincronizar_certificados_se_mudou  # noqa: E402
 from sincronizar_producao import sincronizar as sincronizar_producao  # noqa: E402
+from sincronizar_reforma import sincronizar_se_mudou as sincronizar_reforma  # noqa: E402
 
 CAMINHO = os.environ.get("CONTROLE_OBRAS_PATH", r"J:\6 - PCP\Controle de obras.xlsm")
 RECEBIMENTO = os.environ.get(
@@ -172,6 +173,13 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             print(f"{agora} ERRO no Financeiro (ERP) - {type(e).__name__}: {e}")
             return 1
+        # Aba Reforma Tributária: XMLs novos da pasta (REFORMA_XML_PASTA) e entradas
+        # do Sectra (1x por hora, só se mudou). Falha aqui não para o resto.
+        try:
+            for resumo in sincronizar_reforma():
+                print(f"{agora} Reforma tributária - {resumo}")
+        except Exception as e:  # noqa: BLE001
+            print(f"{agora} ERRO na Reforma tributária - {type(e).__name__}: {e}")
         # Ordens de produção / totem: operadores (crachá), centros, operações e
         # roteiros do Sectra — só grava o que mudou. Falha aqui não para o resto.
         try:
