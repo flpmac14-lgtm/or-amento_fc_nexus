@@ -15,7 +15,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { listarFollowUp } from "@/lib/api";
+import { listarFollowUp, urlImagemFollowUp } from "@/lib/api";
 import { nomeClienteRelatorio } from "@/lib/clientes";
 import { formatarDataBr, formatarNumero } from "@/lib/format";
 import { ETAPAS, faltaMaterial } from "@/lib/followUp";
@@ -23,6 +23,20 @@ import type { EtapaFollowUp, ItemFollowUp } from "@/lib/types";
 
 const DIA = 86400000;
 const DIAS_PADRAO = 14;
+// Foto do pedido (a mesma da coluna Foto do Follow up) na lista do que falta — pedido do
+// usuário (02/12/2026). Só a primeira imagem; "+N" quando tem mais.
+function Foto({ item }: { item: ItemFollowUp }) {
+  const primeira = item.imagens?.[0];
+  if (!primeira) return <span className="inline-flex h-10 w-12 items-center justify-center rounded border border-dashed border-stone-200 text-[8px] text-stone-300">sem foto</span>;
+  return (
+    <span className="relative inline-block h-10 w-12 overflow-hidden rounded border border-stone-200 bg-white">
+      {/* eslint-disable-next-line @next/next/no-img-element -- imagem servida pelo calc_engine (igual ao Follow up) */}
+      <img src={urlImagemFollowUp(primeira.sha256)} alt="" className="h-full w-full object-contain" />
+      {item.imagens.length > 1 && <span className="absolute bottom-0 right-0 rounded-tl bg-black/70 px-0.5 text-[8px] font-bold text-white">+{item.imagens.length - 1}</span>}
+    </span>
+  );
+}
+
 // Item pesado — pedido do usuário (19/10/2026): "!" discreto na frente do PO pra dar atenção.
 const KG_ATENCAO = 100;
 
@@ -514,6 +528,7 @@ function Relatorio() {
                   <thead>
                     <tr>
                       <th className={th}>Coleta</th>
+                      <th className={th}>Foto</th>
                       <th className={th}>Cliente</th>
                       <th className={th}>PO (MAC)</th>
                       <th className={th}>Descrição</th>
@@ -530,6 +545,9 @@ function Relatorio() {
                       return (
                         <tr key={i.id} className={`break-inside-avoid ${atrasado ? "bg-red-50" : ""}`}>
                           <td className={`${td} whitespace-nowrap font-semibold ${atrasado ? "text-red-700" : ""}`}>{formatarDataBr(i.coleta_data).slice(0, 5)}</td>
+                          <td className={`${td} py-0.5`}>
+                            <Foto item={i} />
+                          </td>
                           <td className={td}>{i.cliente}</td>
                           <td className={`${td} whitespace-nowrap font-mono text-[11px]`}>
                             <span
