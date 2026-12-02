@@ -206,6 +206,8 @@ function montarMenu(real: User): Conta {
           itens: [
             { href: "/financeiro", rotulo: "Financeiro", icone: "financeiro" },
             // Inteligência Fiscal também pra gabriele (pedido do usuário, 02/12/2026).
+            // Reforma Tributária também pra gabriele (pedido do usuário, 02/12/2026).
+            ...(podeVerReforma(user.email) ? [{ href: ROTA_REFORMA, rotulo: "Reforma Tributária", icone: "financeiro" } as ItemMenu] : []),
             ...(podeVerFiscal(user.email) ? [{ href: ROTA_FISCAL, rotulo: "Inteligência Fiscal", icone: "financeiro" } as ItemMenu] : []),
           ],
         },

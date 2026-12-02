@@ -1,4 +1,4 @@
-// Aba Reforma Tributária (IBS/CBS) — pedido do usuário (01/12/2026). Só o flpmac14.
+// Aba Reforma Tributária (IBS/CBS) — pedido do usuário (01/12/2026). flpmac14 e gabriele (02/12/2026).
 // Tabelas rt_* (migration 0081, RLS sem policy); API em app/api/reforma; tela em app/reforma.
 // Dados: scripts/sincronizar_reforma.py (pasta de XML + entradas do Sectra, ciclo de 15 min)
 // e o upload pela tela, que lê os XMLs aqui no navegador (lerXml) e manda só os campos.
@@ -8,8 +8,11 @@ import { podeVerFinanceiro } from "@/lib/financeiro";
 
 export const ROTA_REFORMA = "/reforma";
 
+// gabriele também (pedido do usuário, 02/12/2026) — pelo e-mail, não pelo perfil
+// (a luana também é perfil financeiro e não deve ver). Conferido no proxy, nas APIs e na tela.
+const EMAILS_REFORMA = ["gabriele@fcnexus.local"];
 export function podeVerReforma(email: string | null | undefined): boolean {
-  return podeVerFinanceiro(email);
+  return podeVerFinanceiro(email) || EMAILS_REFORMA.includes((email ?? "").trim().toLowerCase());
 }
 
 export const CNPJ_BASE = "13014242"; // MACFAB (filial 1); BRASMETAL fora do escopo
