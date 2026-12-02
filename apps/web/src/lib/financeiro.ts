@@ -123,6 +123,9 @@ export interface RespostaFluxo {
   hoje: string | null;
   gerado_em: string | null;
   coletas: ColetaFluxo[];
+  // Previsão diretoria — pedido do usuário (02/12/2026): mesmos itens, pela data da
+  // coluna Meta do Follow up (Alisson); `coleta` aqui é a data da Meta. Só exibição.
+  previsao?: ColetaFluxo[];
   receber: TituloErp[];
   pagar: TituloErp[];
   dias_pagar: number; // horizonte do A pagar carregado

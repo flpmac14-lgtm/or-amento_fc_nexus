@@ -398,6 +398,8 @@ export default function FinanceiroFluxo() {
     return (dados?.coletas ?? []).filter((c) => !vistos.has(c.po) && vistos.add(c.po));
   }, [dados]);
 
+  // Previsão diretoria: itens em aberto com data na Meta, um por PO.
+  const previsao = useMemo(() => abertosPorPo(dados?.previsao), [dados]);
   const nomeColeta = (c: ColetaFluxo) => c.cliente_erp ?? c.cliente ?? "—";
   const clientes = useMemo(() => {
     const s = new Set<string>();
@@ -629,6 +631,16 @@ export default function FinanceiroFluxo() {
         hoje={hoje}
       />
 
+      <CartoesColetas
+        tipo="diretoria"
+        coletas={previsao.filter(
+          (c) =>
+            (!cliente || nomeColeta(c) === cliente) &&
+            (!termo || normalizarBusca([c.po, c.mac, c.desenho, c.descricao, c.cliente, c.cliente_erp].filter(Boolean).join(" ")).includes(termo)),
+        )}
+        hoje={hoje}
+      />
+
       {/* Aviso dos pendentes */}
       {pendentes.length > 0 && (
         <div className="rounded-xl border-2 border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/30">
@@ -796,11 +808,24 @@ export default function FinanceiroFluxo() {
 // Cartões das coletas — pedido do usuário (27/10/2026): um cartão por data de
 // coleta marcada no Follow up, com o valor (pedido de venda no Sectra), pra ir
 // vendo o caixa conforme as coletas são planejadas. Toque abre os itens.
+function abertosPorPo(lista: ColetaFluxo[] | undefined): ColetaFluxo[] {
+  const vistos = new Set<string>();
+  return (lista ?? []).filter((c) => (c.situacao === "em_aberto" || c.situacao === "sem_entrada") && !vistos.has(c.po) && vistos.add(c.po));
+}
+
 function temValor(c: ColetaFluxo): boolean {
   return c.situacao === "em_aberto" && !!c.valor;
 }
 
-function CartoesColetas({ coletas, hoje }: { coletas: ColetaFluxo[]; hoje: string }) {
+// Mesmos cartões pra "Previsão diretoria" (pedido do usuário 02/12/2026): data da
+// coluna Meta do Follow up (Alisson) no lugar da data de coleta.
+const TEXTOS_CARTOES = {
+  coletas: { titulo: "Coletas planejadas no Follow up", unidade: "coleta(s)", vazio: "Nenhuma coleta em aberto marcada no Follow up.", ponto: FONTES.coletas.ponto },
+  diretoria: { titulo: "Previsão diretoria (coluna Meta do Follow up)", unidade: "data(s)", vazio: "Nenhum item em aberto com data na Meta do Follow up.", ponto: "bg-sky-600 dark:bg-sky-500" },
+};
+
+function CartoesColetas({ coletas, hoje, tipo = "coletas" }: { coletas: ColetaFluxo[]; hoje: string; tipo?: keyof typeof TEXTOS_CARTOES }) {
+  const tx = TEXTOS_CARTOES[tipo];
   const [aberto, setAberto] = useState<string | null>(null);
   const grupos = useMemo(() => {
     const m = new Map<string, ColetaFluxo[]>();
@@ -834,15 +859,15 @@ function CartoesColetas({ coletas, hoje }: { coletas: ColetaFluxo[]; hoje: strin
     <section className="rounded-xl border border-stone-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:p-4">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-bold uppercase tracking-wide text-stone-700 dark:text-slate-300">
-          <span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-sm ${FONTES.coletas.ponto}`} />
-          Coletas planejadas no Follow up
+          <span className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-sm ${tx.ponto}`} />
+          {tx.titulo}
         </h2>
         <p className="text-xs text-stone-500 dark:text-slate-400">
-          {grupos.length} coleta(s) · toque pra ver os itens
+          {grupos.length} {tx.unidade} · toque pra ver os itens
         </p>
       </div>
       {!grupos.length ? (
-        <p className="py-6 text-center text-sm text-stone-500 dark:text-slate-400">Nenhuma coleta em aberto marcada no Follow up.</p>
+        <p className="py-6 text-center text-sm text-stone-500 dark:text-slate-400">{tx.vazio}</p>
       ) : (
         <div className="flex flex-col gap-4">
           {porMes.map((pm) => (
@@ -851,7 +876,7 @@ function CartoesColetas({ coletas, hoje }: { coletas: ColetaFluxo[]; hoje: strin
                 <h3 className="text-sm font-bold capitalize text-stone-800 dark:text-slate-200">{pm.rotulo}</h3>
                 <p className="text-sm">
                   <b className={FONTES.coletas.texto}>{moeda(pm.valor)}</b>
-                  <span className="ml-1 text-xs text-stone-500 dark:text-slate-400">· {pm.grupos.length} coleta(s)</span>
+                  <span className="ml-1 text-xs text-stone-500 dark:text-slate-400">· {pm.grupos.length} {tx.unidade}</span>
                   {pm.semValor > 0 && <b className="ml-1 text-xs text-amber-600 dark:text-amber-400">· ⚠ {pm.semValor} sem valor</b>}
                 </p>
               </div>
@@ -954,7 +979,12 @@ export function FinanceiroColetasPlanejadas() {
 
   if (erro) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300">{erro}</p>;
   if (!dados) return <p className="py-10 text-center text-stone-500 dark:text-slate-400">Carregando coletas…</p>;
-  return <CartoesColetas coletas={coletas} hoje={dados.hoje ?? iso(new Date())} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <CartoesColetas coletas={coletas} hoje={dados.hoje ?? iso(new Date())} />
+      <CartoesColetas tipo="diretoria" coletas={abertosPorPo(dados.previsao)} hoje={dados.hoje ?? iso(new Date())} />
+    </div>
+  );
 }
 
 function ListaLancamentos({ lanc, hoje }: { lanc: Lancamento[]; hoje: string }) {

@@ -37,7 +37,7 @@ export async function GET() {
 
   const admin = criarClienteSupabaseAdmin();
   for (let tentativa = 1; ; tentativa++) {
-    const [fu, ped, res] = await Promise.all([
+    const [fu, ped, res, mt] = await Promise.all([
       admin
         .from("follow_up_itens")
         .select("po, mac, cliente, desenho, descricao, quantidade, coleta_data")
@@ -46,8 +46,15 @@ export async function GET() {
         .not("coleta_data", "is", null),
       admin.from("financeiro_pedidos").select("itens:dados->comparativo->itens, pagar:dados->fluxo->pagar, gerado_em").eq("id", 1).maybeSingle(),
       admin.from("financeiro_resumo").select("receber:dados->receber->abertos, pagar:dados->pagar->abertos, hoje:dados->hoje").eq("id", 1).maybeSingle(),
+      // Previsão diretoria: itens com data na coluna Meta (pedido do usuário 02/12/2026).
+      admin
+        .from("follow_up_itens")
+        .select("po, mac, cliente, desenho, descricao, quantidade, meta")
+        .eq("st", "A")
+        .eq("presente_na_ultima_importacao", true)
+        .like("meta", "%/%"),
     ]);
-    const erro = fu.error ?? ped.error ?? res.error;
+    const erro = fu.error ?? ped.error ?? res.error ?? mt.error;
     if (erro && erroPassageiro(erro.message) && tentativa < 3) {
       await new Promise((r) => setTimeout(r, 700 * tentativa));
       continue;
@@ -58,7 +65,8 @@ export async function GET() {
     const resumo = res.data as { receber: TituloErp[] | null; pagar: TituloErp[] | null; hoje: string | null } | null;
     const porPo = new Map((pedidos?.itens ?? []).map((i) => [i.po, i]));
 
-    const coletas: ColetaFluxo[] = (fu.data ?? []).map((l) => {
+    type Linha = { po: string; mac: string | null; cliente: string | null; desenho: string | null; descricao: string | null; quantidade: number | null };
+    const montar = (l: Linha, data: string): ColetaFluxo => {
       const c = porPo.get(l.po);
       return {
         po: l.po,
@@ -67,7 +75,7 @@ export async function GET() {
         desenho: l.desenho,
         descricao: l.descricao,
         qtd: l.quantidade === null ? null : Number(l.quantidade),
-        coleta: l.coleta_data,
+        coleta: data,
         // Sem linha no comparativo = item novo, ainda não cruzado (até 15 min): conta como sem entrada.
         situacao: c?.situacao ?? "sem_entrada",
         valor: c?.valor ?? null,
@@ -75,16 +83,23 @@ export async function GET() {
         cliente_erp: c?.cliente_erp ?? null,
         condicao: c?.condicao ?? null,
       };
+    };
+    const coletas = (fu.data ?? []).map((l) => montar(l, l.coleta_data as string));
+    // Meta "dd/mm/aa" ou "dd/mm/aaaa" → AAAA-MM-DD; texto que não é data fica de fora.
+    const previsao = (mt.data ?? []).flatMap((l) => {
+      const m = /^\s*(\d{2})\/(\d{2})\/(\d{2}|\d{4})\s*$/.exec(l.meta ?? "");
+      return m ? [montar(l, `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2]}-${m[1]}`)] : [];
     });
 
     if (soColetas) {
-      const corpo: RespostaFluxo = { hoje: resumo?.hoje ?? null, gerado_em: pedidos?.gerado_em ?? null, coletas, receber: [], pagar: [], dias_pagar: 0 };
+      const corpo: RespostaFluxo = { hoje: resumo?.hoje ?? null, gerado_em: pedidos?.gerado_em ?? null, coletas, previsao, receber: [], pagar: [], dias_pagar: 0 };
       return NextResponse.json(corpo, { headers: { "Cache-Control": "no-store" } });
     }
     const corpo: RespostaFluxo = {
       hoje: resumo?.hoje ?? null,
       gerado_em: pedidos?.gerado_em ?? null,
       coletas,
+      previsao,
       receber: resumo?.receber ?? [],
       // Até o 1º ciclo com o A pagar de 180 dias, usa o do painel (60 dias).
       pagar: pedidos?.pagar
