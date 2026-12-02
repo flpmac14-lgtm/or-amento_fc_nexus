@@ -1,12 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { podeVerReforma } from "@/lib/reforma";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
 import { comRetentativa } from "@/lib/supabase/retentativa";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/server";
-import { STATUS_ACAO, STATUS_ALERTA } from "@/lib/fiscal";
+import { STATUS_ACAO, STATUS_ALERTA, podeVerFiscal } from "@/lib/fiscal";
 
-// Inteligência Fiscal – Planejamento 2027 (pedido do usuário, 02/12/2026). Só quem vê a
-// Reforma Tributária (flpmac14). Tabelas/visões fi_* (migrations 0083–0085, RLS sem
+// Inteligência Fiscal – Planejamento 2027 (pedido do usuário, 02/12/2026). flpmac14 e
+// gabriele (podeVerFiscal). Tabelas/visões fi_* (migrations 0083–0085, RLS sem
 // policy): só esta rota lê/grava com a service_role. A tela agrega em memória; nada de
 // polling (egress do Supabase).
 // GET: base (parceiros por mês, cobertura, auditoria, parâmetros, regimes, tratativas)
@@ -22,7 +21,7 @@ async function usuario(): Promise<string | null> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user?.email && podeVerReforma(user.email) ? user.email.trim().toLowerCase() : null;
+  return user?.email && podeVerFiscal(user.email) ? user.email.trim().toLowerCase() : null;
 }
 
 /** O PostgREST devolve no máximo 1000 linhas por vez: pagina até acabar. A ordem tem que

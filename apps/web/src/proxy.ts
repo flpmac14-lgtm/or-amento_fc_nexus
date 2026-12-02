@@ -4,6 +4,7 @@ import { ehEmailAdmin } from "@/lib/admin";
 import { ROTA_DOCUMENTOS, podeVerDocumentos } from "@/lib/documentos";
 import { ROTA_PINTURA, podeVerPintura } from "@/lib/pintura";
 import { ROTA_CANAL_ESCUTA, podeVerCanalEscuta } from "@/lib/canalEscuta";
+import { ROTA_FISCAL, podeVerFiscal } from "@/lib/fiscal";
 import { ROTA_FINANCEIRO,perfilFinanceiro, perfilFinanceiroConsulta, podeAbrirFinanceiro, podeVerFinanceiro } from "@/lib/financeiro";
 import { atualizarSessaoSupabase } from "@/lib/supabase/proxy";
 
@@ -78,6 +79,8 @@ export async function proxy(request: NextRequest) {
     if (caminho.startsWith(ROTA_FINANCEIRO) || caminho.startsWith("/api/financeiro")) return response;
     // gabriele: também o Canal de Escuta (pedido do usuário, 05/11/2026; a API confere o e-mail de novo).
     if (podeVerCanalEscuta(user.email) && (caminho === ROTA_CANAL_ESCUTA || caminho === "/api/canal-escuta")) return response;
+    // gabriele: também a Inteligência Fiscal (pedido do usuário, 02/12/2026; a API confere o e-mail de novo).
+    if (podeVerFiscal(user.email) && (caminho === ROTA_FISCAL || caminho === "/api/fiscal")) return response;
     // luana (financeiro_consulta): a aba Coletas abre o relatório de coleta (só olhar).
     if (
       perfilFinanceiroConsulta(user) &&

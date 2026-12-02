@@ -37,7 +37,6 @@ import {
   type Coluna,
 } from "@/components/fiscal/ui";
 import { criarClienteSupabaseNavegador } from "@/lib/supabase/client";
-import { podeVerReforma } from "@/lib/reforma";
 import {
   AREAS,
   CENARIOS,
@@ -52,6 +51,7 @@ import {
   curvaAbc,
   gerarAlertas,
   macfabCumulativa,
+  podeVerFiscal,
   mesesCheios,
   prontidao2027,
   regimeFornecedor,
@@ -196,7 +196,7 @@ export default function PaginaFiscal() {
     criarClienteSupabaseNavegador()
       .auth.getUser()
       .then(({ data }) => {
-        const ok = podeVerReforma(data.user?.email);
+        const ok = podeVerFiscal(data.user?.email);
         setPermitido(ok);
         if (ok) {
           const s = new URLSearchParams(window.location.search).get("s");

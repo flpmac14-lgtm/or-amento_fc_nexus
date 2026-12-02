@@ -9,6 +9,14 @@
 // - nada aqui conclui irregularidade de fornecedor — só aponta o que precisa de revisão.
 
 export const ROTA_FISCAL = "/fiscal";
+
+// Quem abre a Inteligência Fiscal: o flpmac14 e a gabriele (pedido do usuário,
+// 02/12/2026). Pelo e-mail, não pelo perfil (a luana também é perfil financeiro e
+// não deve ver). Conferido no proxy, na API e na tela.
+const EMAILS_FISCAL = ["flpmac14@gmail.com", "gabriele@fcnexus.local"];
+export function podeVerFiscal(email: string | null | undefined): boolean {
+  return EMAILS_FISCAL.includes((email ?? "").trim().toLowerCase());
+}
 export const MESES_ROT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 export const GRUPOS_EFETIVOS = ["compra_venda", "industrializacao", "frete", "servico", "ativo", "uso_consumo", "energia_comunicacao"];
