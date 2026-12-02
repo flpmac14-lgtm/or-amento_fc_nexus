@@ -3,6 +3,8 @@
 // Moldura da página de consulta (link somente leitura) — pedido do usuário (02/12/2026).
 // Mesmas props do AppShell (titulo, subtitulo, acoes), sem menu nem login.
 import { useEffect, useState } from "react";
+import { renderBrandIcon } from "@/app/brand-icon";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export const ABAS_CONSULTA = [
   ["reforma", "Reforma Tributária"],
@@ -19,9 +21,18 @@ export default function ShellConsulta({ titulo, subtitulo, acoes, children }: { 
     });
   }, []);
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 dark:bg-slate-950 dark:text-slate-100">
+    <div data-sem-botao-tema className="min-h-screen bg-stone-50 text-stone-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#1e3a5f] text-white shadow-sm dark:border-slate-800">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-3 px-3 py-2 sm:px-5">
+          {/* Assinatura discreta — pedido do usuário (02/12/2026). */}
+          <span className="flex items-center gap-1.5 border-r border-white/15 pr-3 text-[10px] leading-tight text-white/45" title="Desenvolvido por FC Nexus">
+            <span className="opacity-80">{renderBrandIcon(18)}</span>
+            <span className="hidden sm:block">
+              desenvolvido por
+              <br />
+              <b className="font-semibold text-white/60">FC Nexus</b>
+            </span>
+          </span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/macfab-logo-alta.png" alt="MACFAB" className="h-8 rounded bg-white px-1.5 py-0.5" />
           <div className="min-w-0">
@@ -41,6 +52,9 @@ export default function ShellConsulta({ titulo, subtitulo, acoes, children }: { 
             ))}
           </nav>
           {acoes && <div className="flex gap-2">{acoes}</div>}
+          <span className="text-white [&_button]:text-white/70 [&_button:hover]:bg-white/10">
+            <ThemeToggle embutido />
+          </span>
         </div>
       </header>
       {children}
