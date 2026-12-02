@@ -64,6 +64,10 @@ const limpo = (t: unknown) =>
     .replace(/[✔✓]/g, "OK")
     .replace(/[▲]/g, "+")
     .replace(/[▼]/g, "-")
+    .replace(/→/g, "»")
+    .replace(/[−≈]/g, (c) => (c === "−" ? "-" : "~"))
+    .replace(/≥/g, ">=")
+    .replace(/≤/g, "<=")
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[^\x20-\x7E -ÿ–—•…€]/g, "");
@@ -82,7 +86,7 @@ const cnpjFmt = (c: string | null) =>
   c && c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : (c ?? "—");
 const rotStatus = (s: string) => STATUS_COBRANCA.find((x) => x.valor === s)?.rotulo ?? s;
 
-class Doc {
+export class Doc {
   pdf!: PDFDocument;
   n!: PDFFont;
   b!: PDFFont;
@@ -777,3 +781,6 @@ export function textoWhatsAppReforma(tipo: TipoPdfReforma, r: RespostaReforma): 
     "Relatório completo em anexo.",
   ].join("\n");
 }
+
+// Reaproveitado pela Inteligência Fiscal (lib/fiscalPdf.ts, 02/12/2026).
+export { A4, M, L, NAVY, TEXTO, CINZA, CLARO, BORDA, VERDE, VERMELHO, AMBAR, AZUL, CINZA_SIT, moeda, moedaCurta, inteiro, dia, cnpjFmt };

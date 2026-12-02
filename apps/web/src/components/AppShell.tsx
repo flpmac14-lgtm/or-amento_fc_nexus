@@ -30,6 +30,7 @@ import { acessoSoFollowUp, perfilModulo, podeSolicitarHoraExtra, podeVerForneced
 import { ROTA_CANAL_ESCUTA, podeVerCanalEscuta } from "@/lib/canalEscuta";
 import { perfilFinanceiro, podeVerFinanceiro } from "@/lib/financeiro";
 import { ROTA_REFORMA, podeVerReforma } from "@/lib/reforma";
+import { ROTA_FISCAL } from "@/lib/fiscal";
 import { emailParaLogin } from "@/lib/loginInterno";
 import { ROTA_TAREFAS, podeVerTarefas } from "@/lib/tarefas";
 import { ROTA_AGENDA, podeVerAgenda } from "@/lib/agenda";
@@ -218,6 +219,7 @@ function montarMenu(real: User): Conta {
   if (podeVerFinanceiro(user.email)) principal.push({ href: "/financeiro", rotulo: "Financeiro", icone: "financeiro" });
   // Reforma Tributária (IBS/CBS, prontidão dos fornecedores): só o flpmac14 — pedido do usuário (01/12/2026).
   if (podeVerReforma(user.email)) principal.push({ href: ROTA_REFORMA, rotulo: "Reforma Tributária", icone: "financeiro" });
+  if (podeVerReforma(user.email)) principal.push({ href: ROTA_FISCAL, rotulo: "Inteligência Fiscal", icone: "financeiro" });
   // Tarefas (Kanban pessoal): só o flpmac14 — pedido do usuário (09/11/2026).
   if (podeVerTarefas(user.email)) principal.push({ href: ROTA_TAREFAS, rotulo: "Tarefas", icone: "tarefas" });
   // Agenda (lembretes por dia, avisa no dia): só o flpmac14 — pedido do usuário (19/11/2026).
