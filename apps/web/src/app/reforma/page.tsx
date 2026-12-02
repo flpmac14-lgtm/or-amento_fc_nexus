@@ -17,11 +17,13 @@ import {
   SITUACOES,
   STATUS_COBRANCA,
   lerXml,
+  linhasRegime,
   podeVerReforma,
   sha256Hex,
   type Acompanhamento,
   type DocXml,
   type Fornecedor,
+  type RegimeOficial,
   type RespostaReforma,
   type Situacao,
 } from "@/lib/reforma";
@@ -238,7 +240,13 @@ export default function PaginaReforma() {
     setAberto(null);
   }
 
-  async function relatorio(tipo: "cobranca" | "prontidao" | "mensal" | "sem-erp") {
+  async function buscarRegimes(): Promise<RegimeOficial[]> {
+    const r = await api<{ regimes: RegimeOficial[] }>("/api/reforma?regime=1");
+    if (!r.regimes.length) throw new Error("O regime dos fornecedores ainda não foi consultado pelo script local.");
+    return r.regimes;
+  }
+
+  async function relatorio(tipo: "cobranca" | "prontidao" | "mensal" | "sem-erp" | "regime") {
     if (!dados) return;
     setBaixando(tipo);
     try {
@@ -263,6 +271,29 @@ export default function PaginaReforma() {
         await baixarExcel("prontidao", [
           { nome: "Prontidão fornecedores", linhas: forn.map(linhaForn) },
           { nome: "Notas 2026", linhas: r.documentos.map(linhaDoc) },
+        ]);
+      }
+      if (tipo === "regime") {
+        const brData = (s: string | null | undefined) => (s ? s.slice(0, 10).split("-").reverse().join("/") : "");
+        await baixarExcel("regime_fornecedores", [
+          {
+            nome: "Regime fornecedores",
+            linhas: linhasRegime(forn, await buscarRegimes()).map(({ f, r, regime, atencao }) => ({
+              CNPJ: cnpjFmt(f.cnpj),
+              Fornecedor: r?.razao ?? f.nome,
+              UF: r?.uf ?? f.uf,
+              "Notas 2026": f.docs_2026,
+              "Valor 2026": f.valor_2026,
+              "Regime atual (Receita)": regime,
+              "Optante Simples desde": r?.simples || r?.mei ? brData(r?.simples_desde) : "",
+              "Ano do Real/Presumido": regime === "Lucro Real" || regime === "Lucro Presumido" ? r?.ult_regime_ano : "",
+              "Situação cadastral": r?.situacao ?? "",
+              "Regime na nota (XML)": f.regime,
+              "Destaca IBS/CBS": f.com_grupo === 0 ? "Não" : f.sem_grupo === 0 ? "Sim" : "Em parte",
+              Atenção: atencao,
+              "Consultado em": brData(r?.consultado_em),
+            })),
+          },
         ]);
       }
       if (tipo === "sem-erp") {
@@ -303,11 +334,12 @@ export default function PaginaReforma() {
         if (!r.erp_sincronizado) throw new Error("As entradas do Sectra ainda não foram sincronizadas pelo script local.");
         semErpDocs = r.documentos;
       }
+      const listaRegimes = tipo === "regime" ? await buscarRegimes() : null;
       const logo = await fetch("/macfab-logo-alta.png")
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((b) => (b ? new Uint8Array(b) : null))
         .catch(() => null);
-      const bytes = await gerarPdfReforma(tipo, dados, { logo, semErp: semErpDocs });
+      const bytes = await gerarPdfReforma(tipo, dados, { logo, semErp: semErpDocs, regimes: listaRegimes });
       const arquivo = new File([bytes as BlobPart], nomePdfReforma(tipo), { type: "application/pdf" });
       const texto = textoWhatsAppReforma(tipo, dados);
       if (whatsapp && navigator.canShare?.({ files: [arquivo] })) {
@@ -664,12 +696,13 @@ export default function PaginaReforma() {
         {dados && aba === "relatorios" && (
           <>
           <h2 className="text-sm font-bold uppercase tracking-wide text-stone-700 dark:text-slate-300">Para enviar (PDF)</h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             {(
               [
                 ["diretoria", "Relatório para a diretoria", "2 páginas: números principais, leitura rápida, evolução mês a mês, situação dos fornecedores, quem cobrar e próximos passos.", true],
                 ["cobranca", "Fornecedores a cobrar", "Lista pra Compras/Comercial com situação, notas sem o grupo IBS/CBS, valor e status do contato.", false],
                 ["sem-erp", "Notas sem entrada no Sectra", "Notas recebidas em 2026 sem lançamento no ERP — pro Fiscal conferir.", false],
+                ["regime", "Regime dos fornecedores", "Regime de cada um no cadastro da Receita (Simples, Lucro Real, Presumido), quem pede ação e o Simples a confirmar pra 2027.", false],
               ] as const
             ).map(([tipo, titulo, texto, destaque]) => (
               <div key={tipo} className={`${cartao} flex flex-col gap-2 ${destaque ? "border-green-600 ring-1 ring-green-600/30 dark:border-cyan-500 dark:ring-cyan-500/30" : ""}`}>
@@ -699,6 +732,7 @@ export default function PaginaReforma() {
                 ["prontidao", "Prontidão completa", "Todos os fornecedores com nota em 2026, mais uma aba com cada nota (CST, cClassTrib, base, CBS, IBS e se está no Sectra)."],
                 ["mensal", "Resumo mensal", "Notas por mês, % com IBS/CBS e totais de CBS e IBS destacados — pra acompanhar a evolução até 2027."],
                 ["sem-erp", "XML sem lançamento no Sectra", "Notas recebidas sem entrada no ERP. Precisa das entradas sincronizadas pelo script local."],
+                ["regime", "Regime dos fornecedores", "Regime atual na Receita de cada fornecedor, data de opção pelo Simples, situação do CNPJ e o que fazer com cada um."],
               ] as const
             ).map(([tipo, titulo, texto]) => (
               <div key={tipo} className={`${cartao} flex flex-col gap-2`}>

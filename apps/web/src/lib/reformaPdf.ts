@@ -2,12 +2,27 @@
 // profissionais pra mandar à diretoria pelo WhatsApp. Monta aqui mesmo (pdf-lib,
 // sem servidor) e funciona igual no navegador e no Node (script de conferência).
 // Tipos: "diretoria" (resumo executivo + plano de ação), "cobranca" (lista pra
-// Compras/Comercial) e "sem-erp" (XMLs sem entrada no Sectra).
+// Compras/Comercial), "sem-erp" (XMLs sem entrada no Sectra) e "regime" (regime
+// oficial de cada fornecedor no cadastro da Receita — 02/12/2026).
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
-import { NAO_DESTACA, PARCIAL, PRONTO, SIMPLES, SITUACOES, STATUS_COBRANCA, type Fornecedor, type RespostaReforma, type Situacao } from "@/lib/reforma";
+import {
+  NAO_DESTACA,
+  PARCIAL,
+  PRONTO,
+  REGIMES_OFICIAIS,
+  SIMPLES,
+  SITUACOES,
+  STATUS_COBRANCA,
+  linhasRegime,
+  type Fornecedor,
+  type RegimeOficial,
+  type RegimeRotulo,
+  type RespostaReforma,
+  type Situacao,
+} from "@/lib/reforma";
 
-export type TipoPdfReforma = "diretoria" | "cobranca" | "sem-erp";
+export type TipoPdfReforma = "diretoria" | "cobranca" | "sem-erp" | "regime";
 
 export type DocSemErp = {
   chave: string;
@@ -217,6 +232,39 @@ class Doc {
     this.y -= 8;
   }
 
+  /** Faixa de cartões de número grande (valor, rótulo, detalhe, cor). */
+  kpis(lista: [string, string, string, RGB][]) {
+    const n = lista.length;
+    const kw = (L - (n - 1) * 8) / n;
+    const kh = 62;
+    this.garantir(kh + 10);
+    lista.forEach(([v, r1, r2, cor], i) => {
+      const x = M + i * (kw + 8);
+      this.ret(x, this.y - kh, kw, kh, BRANCO, BORDA);
+      this.ret(x, this.y - kh, 3.5, kh, cor);
+      let tam = 21;
+      while (this.w(v, tam, this.b) > kw - 18 && tam > 12) tam--;
+      this.txt(v, x + 11, this.y - 26, tam, this.b, cor);
+      this.txt(this.cortar(r1, 7.8, kw - 16, this.b), x + 11, this.y - 41, 7.8, this.b, TEXTO);
+      this.txt(this.cortar(r2, 7, kw - 16), x + 11, this.y - 53, 7, this.n, CINZA);
+    });
+    this.y -= kh + 20;
+  }
+
+  /** Lista com marcador redondo. */
+  marcadores(itens: string[], tam = 8.8) {
+    for (const b of itens) {
+      const linhas = this.quebrar(b, tam, L - 16);
+      this.garantir(linhas.length * (tam + 3.2) + 4);
+      this.pag.drawCircle({ x: M + 4, y: this.y + 3, size: 1.9, color: NAVY });
+      linhas.forEach((l) => {
+        this.txt(l, M + 12, this.y, tam);
+        this.y -= tam + 3.2;
+      });
+      this.y -= 3;
+    }
+  }
+
   rodapes(rotulo: string) {
     const pags = this.pdf.getPages();
     const quando = this.geradoEm.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -278,19 +326,7 @@ async function pdfDiretoria(r: RespostaReforma, logo: Uint8Array | null | undefi
     [`${inteiro(t.a_cobrar)}`, "fornecedores a cobrar", `${moedaCurta(valorDe(cobrar))} comprados em 2026`, VERMELHO],
     [moedaCurta(t.cbs_2026), "CBS destacada em 2026", `IBS ${moedaCurta(t.ibs_2026)} · alíquotas de teste`, NAVY],
   ];
-  const kw = (L - 3 * 8) / 4;
-  const kh = 62;
-  kpis.forEach(([v, r1, r2, cor], i) => {
-    const x = M + i * (kw + 8);
-    d.ret(x, d.y - kh, kw, kh, BRANCO, BORDA);
-    d.ret(x, d.y - kh, 3.5, kh, cor);
-    let tam = 21;
-    while (d.w(v, tam, d.b) > kw - 18 && tam > 12) tam--;
-    d.txt(v, x + 11, d.y - 26, tam, d.b, cor);
-    d.txt(d.cortar(r1, 7.8, kw - 16, d.b), x + 11, d.y - 41, 7.8, d.b, TEXTO);
-    d.txt(d.cortar(r2, 7, kw - 16), x + 11, d.y - 53, 7, d.n, CINZA);
-  });
-  d.y -= kh + 20;
+  d.kpis(kpis);
 
   // Leitura rápida
   d.secao("Leitura rápida");
@@ -315,16 +351,7 @@ async function pdfDiretoria(r: RespostaReforma, logo: Uint8Array | null | undefi
       `${inteiro(simples.length)} fornecedores do Simples Nacional (${moedaCurta(valorDe(simples))} em 2026) não destacam, o que é normal hoje. Em 2027 eles podem optar por recolher IBS/CBS por fora, o que muda o crédito da MACFAB — vale confirmar o regime dos maiores.`,
     );
   if (semErp) bullets.push(`${inteiro(semErp)} notas recebidas em 2026 não têm entrada lançada no Sectra — conferir se foram recusadas ou ficaram sem lançamento.`);
-  for (const b of bullets) {
-    const linhas = d.quebrar(b, 8.8, L - 16);
-    d.garantir(linhas.length * 12 + 4);
-    d.pag.drawCircle({ x: M + 4, y: d.y + 3, size: 1.9, color: NAVY });
-    linhas.forEach((l) => {
-      d.txt(l, M + 12, d.y, 8.8);
-      d.y -= 12;
-    });
-    d.y -= 3;
-  }
+  d.marcadores(bullets);
   d.y -= 6;
 
   // Gráfico mensal
@@ -562,11 +589,165 @@ async function pdfSemErp(docs: DocSemErp[], logo: Uint8Array | null | undefined)
   return d.pdf.save();
 }
 
+const COR_REGIME: Record<RegimeRotulo, RGB> = {
+  "Simples Nacional": CINZA_SIT,
+  MEI: rgb(0.5, 0.52, 0.56),
+  "Lucro Real": NAVY,
+  "Lucro Presumido": AZUL,
+  "Normal (Real/Presumido não informado)": rgb(0.45, 0.62, 0.8),
+  "Não consultado": rgb(0.8, 0.8, 0.82),
+};
+const regimeCurto = (r: RegimeRotulo) => (r === "Normal (Real/Presumido não informado)" ? "Regime normal*" : r);
+
+async function pdfRegime(r: RespostaReforma, regimes: RegimeOficial[], logo: Uint8Array | null | undefined) {
+  const linhas = linhasRegime(r.fornecedores, regimes);
+  const consulta = regimes.map((x) => x.consultado_em).sort().at(-1);
+  const d = await Doc.criar(
+    "Regime tributário dos fornecedores",
+    `Cadastro da Receita · ${inteiro(linhas.length)} fornecedores com nota em 2026${consulta ? ` · consultado até ${dia(consulta)}` : ""}`,
+    logo,
+  );
+  const por = (reg: RegimeRotulo) => linhas.filter((l) => l.regime === reg);
+  const valor = (l: { f: Fornecedor }[]) => l.reduce((s, x) => s + x.f.valor_2026, 0);
+  const totalV = valor(linhas);
+  const simples = [...por("Simples Nacional"), ...por("MEI")];
+  const normal = linhas.filter((l) => l.regime !== "Simples Nacional" && l.regime !== "MEI" && l.regime !== "Não consultado");
+
+  d.ret(M, d.y - 26, L, 34, CLARO);
+  d.paragrafo(
+    "Regime de cada fornecedor no cadastro de CNPJ da Receita. Na reforma, fornecedor de regime normal (Lucro Real ou Presumido) destaca IBS/CBS e gera crédito integral; o do Simples gera crédito reduzido, a menos que opte pelo regime regular de IBS/CBS a partir de 2027.",
+    8.6,
+    TEXTO,
+    L - 16,
+    M + 8,
+  );
+  d.y -= 12;
+
+  d.kpis([
+    [inteiro(normal.length), "regime normal", `${pct(valor(normal), totalV)}% do valor comprado em 2026`, NAVY],
+    [inteiro(simples.length), "Simples Nacional / MEI", `${pct(valor(simples), totalV)}% do valor · ${moedaCurta(valor(simples))}`, CINZA_SIT],
+    [inteiro(linhas.filter((l) => l.grave).length), "pedem ação", "cobrar ou conferir cadastro", VERMELHO],
+    [inteiro(simples.filter((l) => l.atencao.startsWith("Confirmar")).length), "do Simples a confirmar", "regime regular em 2027?", AMBAR],
+  ]);
+
+  d.secao("Como as compras de 2026 se dividem", "por valor comprado");
+  const regs = REGIMES_OFICIAIS.filter((g) => por(g).length);
+  let x = M;
+  const bh = 16;
+  d.garantir(bh + 10);
+  for (const g of regs) {
+    const w = totalV ? (valor(por(g)) / totalV) * L : 0;
+    d.ret(x, d.y - bh, w, bh, COR_REGIME[g]);
+    const p = `${pct(valor(por(g)), totalV)}%`;
+    if (w > d.w(p, 7.5, d.b) + 6) d.txt(p, x + (w - d.w(p, 7.5, d.b)) / 2, d.y - bh + 5, 7.5, d.b, BRANCO);
+    x += w;
+  }
+  d.y -= bh + 12;
+  d.tabela(
+    [
+      { t: "Regime (Receita)", w: 3.4 },
+      { t: "Fornecedores", w: 1.4, dir: true },
+      { t: "Valor 2026", w: 2, dir: true },
+      { t: "% valor", w: 1.1, dir: true },
+      { t: "Já destacam IBS/CBS", w: 2, dir: true },
+    ],
+    regs.map((g) => {
+      const l = por(g);
+      return [
+        { v: regimeCurto(g), neg: true, cor: g === "Simples Nacional" || g === "MEI" ? rgb(0.45, 0.47, 0.5) : COR_REGIME[g] },
+        inteiro(l.length),
+        moeda(valor(l)),
+        `${pct(valor(l), totalV)}%`,
+        `${inteiro(l.filter((y) => y.f.com_grupo > 0).length)} de ${inteiro(l.length)}`,
+      ];
+    }),
+    8.2,
+  );
+
+  d.secao("Leitura rápida");
+  const graves = linhas.filter((l) => l.grave);
+  const irregulares = linhas.filter((l) => l.r?.situacao && l.r.situacao !== "ATIVA");
+  const diverg = linhas.filter((l) => l.atencao.startsWith("Saiu do Simples") || l.atencao.startsWith("Nota vem"));
+  const semInfo = por("Normal (Real/Presumido não informado)");
+  const b: string[] = [
+    `${pct(valor(normal), totalV)}% do valor comprado em 2026 vem de fornecedores de regime normal — esses dão crédito integral de IBS/CBS quando destacam na nota.`,
+    `${inteiro(simples.length)} fornecedores são do Simples Nacional ou MEI (${moedaCurta(valor(simples))}). Para 2027, vale perguntar aos maiores se vão optar pelo regime regular de IBS/CBS.`,
+  ];
+  if (irregulares.length)
+    b.push(
+      `${inteiro(irregulares.length)} ${irregulares.length === 1 ? "fornecedor está" : "fornecedores estão"} com CNPJ irregular na Receita (${irregulares.map((l) => `${l.f.nome ?? l.f.cnpj} — ${(l.r?.situacao ?? "").toLowerCase()}`).join("; ")}). Conferir antes de comprar de novo.`,
+    );
+  b.push(
+    diverg.length
+      ? `${inteiro(diverg.length)} ${diverg.length === 1 ? "fornecedor emite" : "fornecedores emitem"} nota com regime diferente do cadastro da Receita (${diverg.map((l) => l.f.nome ?? l.f.cnpj).join("; ")}). Quem saiu do Simples já deveria destacar IBS/CBS — cobrar junto com os demais.`
+      : "O regime informado nas notas (XML) bate com o cadastro da Receita para todos os fornecedores.",
+  );
+  if (semInfo.length)
+    b.push(
+      `* ${inteiro(semInfo.length)} de regime normal não têm Lucro Real/Presumido na base pública (vem da declaração de IR). Isso não muda o crédito; só não dá para separar os dois sem perguntar.`,
+    );
+  d.marcadores(b);
+  d.y -= 4;
+
+  if (graves.length) {
+    d.secao("Pedem ação", `${graves.length} fornecedores`);
+    d.tabela(
+      [
+        { t: "Fornecedor", w: 3.6 },
+        { t: "CNPJ", w: 2.6 },
+        { t: "Regime (Receita)", w: 2.1 },
+        { t: "Valor 2026", w: 2, dir: true },
+        { t: "O que fazer", w: 5.4 },
+      ],
+      graves.map((l) => [
+        { v: l.f.nome ?? "—", neg: true },
+        cnpjFmt(l.f.cnpj),
+        regimeCurto(l.regime),
+        moeda(l.f.valor_2026),
+        { v: l.atencao, cor: VERMELHO },
+      ]),
+    );
+  }
+
+  d.secao("Todos os fornecedores", "ordem de valor comprado em 2026");
+  d.tabela(
+    [
+      { t: "Fornecedor", w: 4.6 },
+      { t: "CNPJ", w: 2.4 },
+      { t: "UF", w: 0.55 },
+      { t: "Regime (Receita)", w: 2.3 },
+      { t: "Optou em", w: 1.6 },
+      { t: "Notas", w: 0.8, dir: true },
+      { t: "Valor 2026", w: 1.9, dir: true },
+      { t: "IBS/CBS", w: 1.35 },
+    ],
+    linhas.map((l) => [
+      { v: l.f.nome ?? "—", neg: true },
+      cnpjFmt(l.f.cnpj),
+      l.r?.uf ?? l.f.uf ?? "",
+      { v: regimeCurto(l.regime), cor: l.grave ? VERMELHO : TEXTO },
+      l.regime === "Simples Nacional" || l.regime === "MEI" ? dia(l.r?.simples_desde) : "",
+      inteiro(l.f.docs_2026),
+      moeda(l.f.valor_2026),
+      l.f.com_grupo === 0 ? { v: "Não", cor: CINZA } : l.f.sem_grupo === 0 ? { v: "Sim", cor: VERDE } : { v: "Em parte", cor: AMBAR },
+    ]),
+    7.4,
+  );
+  d.paragrafo(
+    "Fonte: cadastro de CNPJ da Receita Federal (consulta pública), atualizado no FC Nexus 1x por semana. Simples/MEI é a situação atual; Lucro Real/Presumido vem da última declaração de IR disponível (em geral 2024). * Regime normal sem Real/Presumido na base pública. A opção do Simples pelo regime regular de IBS/CBS em 2027 ainda não aparece na base pública.",
+    7,
+    CINZA,
+  );
+  d.rodapes("Reforma Tributária · Regime dos fornecedores");
+  return d.pdf.save();
+}
+
 export async function gerarPdfReforma(
   tipo: TipoPdfReforma,
   dados: RespostaReforma,
-  opcoes: { logo?: Uint8Array | null; semErp?: DocSemErp[] | null } = {},
+  opcoes: { logo?: Uint8Array | null; semErp?: DocSemErp[] | null; regimes?: RegimeOficial[] | null } = {},
 ): Promise<Uint8Array> {
+  if (tipo === "regime") return pdfRegime(dados, opcoes.regimes ?? [], opcoes.logo);
   if (tipo === "cobranca") return pdfCobranca(dados, opcoes.logo);
   if (tipo === "sem-erp") return pdfSemErp(opcoes.semErp ?? [], opcoes.logo);
   return pdfDiretoria(dados, opcoes.logo, dados.totais.sem_erp_2026);
@@ -578,12 +759,15 @@ export function nomePdfReforma(tipo: TipoPdfReforma, quando = new Date()): strin
     diretoria: `Reforma Tributaria - Relatorio Diretoria ${d}.pdf`,
     cobranca: `Reforma Tributaria - Fornecedores a cobrar ${d}.pdf`,
     "sem-erp": `Reforma Tributaria - Notas sem entrada no Sectra ${d}.pdf`,
+    regime: `Reforma Tributaria - Regime dos fornecedores ${d}.pdf`,
   }[tipo];
 }
 
 export function textoWhatsAppReforma(tipo: TipoPdfReforma, r: RespostaReforma): string {
   const t = r.totais;
   if (tipo === "cobranca") return `*Reforma Tributária — fornecedores a cobrar*\n${t.a_cobrar} fornecedores ainda sem destaque de IBS/CBS nas notas. Lista em anexo.`;
+  if (tipo === "regime")
+    return `*Reforma Tributária — regime tributário dos fornecedores*\nRegime de cada fornecedor no cadastro da Receita (Simples, Lucro Real, Presumido), com quem pede ação. Relatório em anexo.`;
   if (tipo === "sem-erp") return `*Reforma Tributária — notas sem entrada no Sectra*\n${t.sem_erp_2026 ?? 0} notas recebidas em 2026 sem lançamento. Lista em anexo.`;
   return [
     "*Reforma Tributária — prontidão dos fornecedores (IBS/CBS)*",

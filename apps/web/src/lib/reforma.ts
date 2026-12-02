@@ -356,3 +356,65 @@ export async function sha256Hex(buf: ArrayBuffer): Promise<string> {
   const h = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+// Regime oficial do fornecedor (cadastro CNPJ da Receita via consulta pública,
+// tabela rt_fornecedor_regime, atualizada 1x/semana pelo script local). 02/12/2026.
+export type RegimeOficial = {
+  cnpj: string;
+  razao: string | null;
+  situacao: string | null;
+  simples: boolean | null;
+  simples_desde: string | null;
+  simples_exclusao: string | null;
+  mei: boolean | null;
+  porte: string | null;
+  uf: string | null;
+  ult_regime: string | null;
+  ult_regime_ano: number | null;
+  erro: string | null;
+  consultado_em: string;
+};
+
+export const REGIMES_OFICIAIS = ["Simples Nacional", "MEI", "Lucro Real", "Lucro Presumido", "Normal (Real/Presumido não informado)", "Não consultado"] as const;
+export type RegimeRotulo = (typeof REGIMES_OFICIAIS)[number];
+
+export function rotuloRegime(r: RegimeOficial | undefined): RegimeRotulo {
+  if (!r || (r.erro && r.simples == null)) return "Não consultado";
+  if (r.mei) return "MEI";
+  if (r.simples) return "Simples Nacional";
+  if (r.ult_regime === "LUCRO REAL") return "Lucro Real";
+  if (r.ult_regime === "LUCRO PRESUMIDO") return "Lucro Presumido";
+  return "Normal (Real/Presumido não informado)";
+}
+
+export type LinhaRegime = { f: Fornecedor; r: RegimeOficial | undefined; regime: RegimeRotulo; atencao: string; grave: boolean };
+
+/** Junta prontidão (XML) com o cadastro da Receita e diz o que fazer com cada um. */
+export function linhasRegime(forn: Fornecedor[], regimes: RegimeOficial[]): LinhaRegime[] {
+  const porCnpj = new Map(regimes.map((r) => [r.cnpj, r]));
+  return forn
+    .filter((f) => f.docs_2026 > 0)
+    .map((f) => {
+      const r = porCnpj.get(f.cnpj);
+      const regime = rotuloRegime(r);
+      const simplesOficial = regime === "Simples Nacional" || regime === "MEI";
+      const simplesNota = f.crt === "1" || f.crt === "2" || f.crt === "4";
+      let atencao = "";
+      let grave = false;
+      if (r?.situacao && r.situacao !== "ATIVA") {
+        atencao = `Empresa ${r.situacao.toLowerCase()} na Receita`;
+        grave = true;
+      } else if (regime !== "Não consultado" && f.crt && simplesNota !== simplesOficial) {
+        const saiu = r?.simples_exclusao && !simplesOficial ? ` em ${r.simples_exclusao.slice(0, 10).split("-").reverse().join("/")}` : "";
+        atencao = simplesOficial ? "Nota vem como regime normal; Receita diz Simples" : `Saiu do Simples${saiu}: cobrar`;
+        grave = true;
+      } else if (f.cobrar) {
+        atencao = "Cobrar destaque de IBS/CBS na nota";
+        grave = true;
+      } else if (simplesOficial && f.com_grupo === 0) {
+        atencao = "Confirmar se opta pelo regime regular de IBS/CBS em 2027";
+      }
+      return { f, r, regime, atencao, grave };
+    })
+    .sort((a, b) => b.f.valor_2026 - a.f.valor_2026);
+}

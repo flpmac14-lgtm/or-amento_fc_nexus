@@ -9,6 +9,7 @@ import {
   podeVerReforma,
   montarResposta,
   type Acompanhamento,
+  type RegimeOficial,
   type RespostaReforma,
 } from "@/lib/reforma";
 
@@ -17,6 +18,7 @@ import {
 // GET: resumo + fornecedores (calculados aqui; a tela não relê tabela inteira em polling)
 // GET ?cnpj=: notas de um fornecedor · GET ?documentos=1: notas de 2026 (relatório)
 // GET ?sem_erp=1: XMLs de 2026 sem entrada no Sectra · PUT: acompanhamento da cobrança
+// GET ?regime=1: regime oficial dos fornecedores (rt_fornecedor_regime, migration 0082)
 
 const negado = () => NextResponse.json({ erro: "Acesso restrito." }, { status: 403 });
 
@@ -80,6 +82,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         documentos: (data ?? []).map((d) => ({ ...d, no_sectra: erp.size ? erp.has(d.chave) : null })),
       });
+    }
+
+    if (p.has("regime")) {
+      const regimes = await lerTodas<RegimeOficial>(
+        "rt_fornecedor_regime",
+        "cnpj,razao,situacao,simples,simples_desde,simples_exclusao,mei,porte,uf,ult_regime,ult_regime_ano,erro,consultado_em",
+      );
+      return NextResponse.json({ regimes }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (p.has("documentos") || p.has("sem_erp")) {
