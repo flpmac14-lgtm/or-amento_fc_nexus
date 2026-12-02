@@ -14,10 +14,21 @@ import { atualizarSessaoSupabase } from "@/lib/supabase/proxy";
 // /canal-de-escuta: formulário anônimo dos colaboradores (QR code impresso,
 // public/canal-de-escuta/) — não confundir com /canal-escuta, a tela do admin.
 // /api/publico/: onde esse formulário grava, sem login (app/api/publico/canal-escuta).
-const ROTAS_PUBLICAS = ["/login", "/instalar", "/manifest.webmanifest", "/icone-app", "/canal-de-escuta", "/api/publico/"];
+// /consulta: link somente leitura da Reforma/Inteligência Fiscal (pedido do usuário,
+// 02/12/2026) — a página não tem dados; quem confere o código são as rotas da API.
+const ROTAS_PUBLICAS = ["/login", "/instalar", "/manifest.webmanifest", "/icone-app", "/canal-de-escuta", "/api/publico/", "/consulta"];
 
 export async function proxy(request: NextRequest) {
   const { response, user } = await atualizarSessaoSupabase(request);
+
+  // Link de consulta: GET em /api/reforma ou /api/fiscal com o cabeçalho x-consulta passa
+  // direto — a rota valida o código (lib/consulta.ts) e só aceita leitura.
+  if (
+    request.method === "GET" &&
+    request.headers.has("x-consulta") &&
+    (request.nextUrl.pathname === "/api/reforma" || request.nextUrl.pathname === "/api/fiscal")
+  )
+    return response;
 
   const rotaPublica = ROTAS_PUBLICAS.some((rota) =>
     request.nextUrl.pathname.startsWith(rota),

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
 import { comRetentativa } from "@/lib/supabase/retentativa";
+import { consultaValida } from "@/lib/consulta";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/server";
 import { STATUS_ACAO, STATUS_ALERTA, podeVerFiscal } from "@/lib/fiscal";
 
@@ -47,7 +48,8 @@ const COLS_DOC =
 const GRUPOS_EFETIVOS = ["compra_venda", "industrializacao", "frete", "servico", "ativo", "uso_consumo", "energia_comunicacao"];
 
 export async function GET(request: NextRequest) {
-  if (!(await usuario())) return negado();
+  // Login com acesso, ou link de consulta (somente leitura) válido.
+  if (!(await usuario()) && !(await consultaValida(request, "fiscal"))) return negado();
   const p = new URL(request.url).searchParams;
   const admin = criarClienteSupabaseAdmin();
   try {

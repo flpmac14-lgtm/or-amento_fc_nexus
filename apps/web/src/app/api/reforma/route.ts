@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
 import { comRetentativa } from "@/lib/supabase/retentativa";
+import { consultaValida } from "@/lib/consulta";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/server";
 import {
   ACOMP_VAZIO,
@@ -67,7 +68,8 @@ function acompDeLinha(r: Record<string, unknown>): Acompanhamento {
 }
 
 export async function GET(request: NextRequest) {
-  if (!(await usuario())) return negado();
+  // Login com acesso, ou link de consulta (somente leitura) válido.
+  if (!(await usuario()) && !(await consultaValida(request, "reforma"))) return negado();
   const p = new URL(request.url).searchParams;
   try {
     const admin = criarClienteSupabaseAdmin();
