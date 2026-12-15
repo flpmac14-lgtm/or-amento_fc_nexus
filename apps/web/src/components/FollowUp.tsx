@@ -206,6 +206,19 @@ function unicos(itens: ItemFollowUp[], campo: keyof ItemFollowUp): string[] {
 // telaCheia: modo "só os dados" (ver ModuloFollowUp) — some o texto do topo e os indicadores.
 // alvoCards: lugar no topo (ao lado das abas, na tela cheia) onde vão os cards
 // de ativos e de cada cliente.
+/**
+ * Arrasto da alça pro lado? Vale o eixo em que o mouse andou mais (como no
+ * Excel). Se for pro lado, devolve as colunas que recebem o valor: as
+ * editáveis do mesmo tipo da origem entre a coluna de origem e a do mouse
+ * (pula as de outro tipo — não põe data em checkbox). Pra cima/baixo: null.
+ */
+function camposDoLado(a: { campo: string; origem: number; fim: number; colOrigem: number; colFim: number; campos: string[] }): string[] | null {
+  if (Math.abs(a.colFim - a.colOrigem) <= Math.abs(a.fim - a.origem)) return null;
+  const tipo = CAMPOS_EDITAVEIS[a.campo];
+  const [de, ate] = a.colOrigem < a.colFim ? [a.colOrigem + 1, a.colFim] : [a.colFim, a.colOrigem - 1];
+  return a.campos.slice(de, ate + 1).filter((c) => CAMPOS_EDITAVEIS[c] === tipo);
+}
+
 export default function FollowUp({
   telaCheia = false,
   alvoCards = null,
@@ -319,10 +332,11 @@ export default function FollowUp({
     });
   }, []);
 
-  const salvarCampo = useCallback(
-    async (item: ItemFollowUp, campo: string, valor: string) => {
-      const chave = `PO ${item.po} — ${campo}`;
-      const envio = editarItemFollowUp(item.id, { [campo]: valor }, editadoPor);
+  // Um PATCH só com um ou mais campos do mesmo item (o arrasto pro lado manda vários juntos).
+  const salvarCampos = useCallback(
+    async (item: ItemFollowUp, alteracoes: Record<string, string>) => {
+      const chave = `PO ${item.po} — ${Object.keys(alteracoes).join(", ")}`;
+      const envio = editarItemFollowUp(item.id, alteracoes, editadoPor);
       pendentes.current.add(envio);
       setAvisoSalvo(null);
       try {
@@ -337,17 +351,27 @@ export default function FollowUp({
     },
     [editadoPor, aplicarItem],
   );
+  const salvarCampo = useCallback(
+    (item: ItemFollowUp, campo: string, valor: string) => salvarCampos(item, { [campo]: valor }),
+    [salvarCampos],
+  );
 
   // Arrastar pra copiar (alça do Excel) — pedido do usuário (21/10/2026): o
   // quadradinho no canto da célula editável; arrasta pra cima/baixo e, ao
   // soltar, o valor vai pras mesmas colunas dos pedidos do meio e já salva.
-  // linhas = as linhas da página na hora em que começou a arrastar.
+  // Pedido do usuário (15/12/2026): também pro lado — copia pras colunas
+  // editáveis do mesmo tipo na mesma linha (ex.: ENG → COR → MON… em 100).
+  // Como no Excel, vale o eixo em que o mouse andou mais.
+  // linhas/campos = as linhas e colunas da tela na hora em que começou a arrastar.
   const [arrasto, setArrasto] = useState<{
     campo: string;
     valor: string;
     origem: number;
     fim: number;
+    colOrigem: number;
+    colFim: number;
     linhas: ItemFollowUp[];
+    campos: string[];
   } | null>(null);
   const emArrasto = !!arrasto;
   const arrastoAtual = useRef(arrasto); // onde o mouse parou, pra hora de soltar
@@ -362,7 +386,21 @@ export default function FollowUp({
       const fim = arrastoAtual.current;
       setArrasto(null);
       document.body.style.userSelect = "";
-      if (!fim || fim.fim === fim.origem) return;
+      if (!fim) return;
+      const lateral = camposDoLado(fim);
+      if (lateral) {
+        if (lateral.length === 0) return;
+        const item = fim.linhas[fim.origem];
+        setAvisoSalvo({ ok: true, texto: `Copiando para ${lateral.length} coluna(s)…` });
+        try {
+          await salvarCampos(item, Object.fromEntries(lateral.map((c) => [c, fim.valor])));
+          setAvisoSalvo({ ok: true, texto: `✓ Copiado e salvo em ${lateral.length} coluna(s) do PO ${item.po}` });
+        } catch {
+          setAvisoSalvo({ ok: false, texto: `Erro ao copiar no PO ${item.po} — confira e tente de novo` });
+        }
+        return;
+      }
+      if (fim.fim === fim.origem) return;
       const [de, ate] = fim.origem < fim.fim ? [fim.origem + 1, fim.fim] : [fim.fim, fim.origem - 1];
       const alvos = fim.linhas.slice(de, ate + 1);
       const campo = fim.campo;
@@ -385,7 +423,7 @@ export default function FollowUp({
       window.removeEventListener("mouseup", soltar);
       document.body.style.userSelect = "";
     };
-  }, [emArrasto, salvarCampo]);
+  }, [emArrasto, salvarCampo, salvarCampos]);
 
   function valorParaCopiar(item: ItemFollowUp, campo: string): string {
     const tipo = CAMPOS_EDITAVEIS[campo];
@@ -395,7 +433,10 @@ export default function FollowUp({
   }
 
   function noArrasto(indice: number, campo: string): boolean {
-    if (!arrasto || arrasto.campo !== campo || indice === arrasto.origem) return false;
+    if (!arrasto) return false;
+    const lateral = camposDoLado(arrasto);
+    if (lateral) return indice === arrasto.origem && lateral.includes(campo);
+    if (arrasto.campo !== campo || indice === arrasto.origem) return false;
     return indice >= Math.min(arrasto.origem, arrasto.fim) && indice <= Math.max(arrasto.origem, arrasto.fim);
   }
 
@@ -1255,7 +1296,6 @@ Plano: ${e.plano_pintura ?? "—"}`}
               return (
                 <tr
                   key={item.id}
-                  onMouseEnter={arrasto ? () => setArrasto((a) => (a && a.fim !== indice ? { ...a, fim: indice } : a)) : undefined}
                   // Pedido do usuário: 1 clique edita a célula; o card do item só com 2 cliques.
                   onDoubleClick={() => setItemAberto(item)}
                   title="Dois cliques para abrir o card do item"
@@ -1265,9 +1305,17 @@ Plano: ${e.plano_pintura ?? "—"}`}
                       : "text-stone-800 dark:text-slate-200 hover:bg-green-50 dark:hover:bg-cyan-950/30"
                   } ${item.presente_na_ultima_importacao ? "" : "opacity-50"}`}
                 >
-                  {colunas.map((col) => (
+                  {colunas.map((col, indiceCol) => (
                     <td
                       key={col.campo}
+                      onMouseEnter={
+                        arrasto
+                          ? () =>
+                              setArrasto((a) =>
+                                a && (a.fim !== indice || a.colFim !== indiceCol) ? { ...a, fim: indice, colFim: indiceCol } : a,
+                              )
+                          : undefined
+                      }
                       style={estiloCelula(item, col)}
                       className={`border-b border-stone-100 dark:border-slate-800/80 ${col.tipo === "etapa" || col.curto ? "px-1" : "px-2"} py-1.5 align-middle ${col.largura ?? ""} ${
                         fixa(col.campo, "z-[1] bg-white dark:bg-slate-900")
@@ -1293,7 +1341,7 @@ Plano: ${e.plano_pintura ?? "—"}`}
                       {CAMPOS_EDITAVEIS[col.campo] && (
                         <span
                           role="presentation"
-                          title="Arraste pra cima ou pra baixo pra copiar este valor (salva ao soltar)"
+                          title="Arraste pra cima, pra baixo ou pro lado pra copiar este valor (salva ao soltar)"
                           onMouseDown={(e) => {
                             if (e.button !== 0) return;
                             e.preventDefault();
@@ -1303,13 +1351,16 @@ Plano: ${e.plano_pintura ?? "—"}`}
                               valor: valorParaCopiar(item, col.campo),
                               origem: indice,
                               fim: indice,
+                              colOrigem: indiceCol,
+                              colFim: indiceCol,
                               linhas: visiveis,
+                              campos: colunas.map((c) => c.campo),
                             });
                           }}
                           onClick={(e) => e.stopPropagation()}
                           onDoubleClick={(e) => e.stopPropagation()}
                           className={`absolute bottom-0 right-0 z-[2] h-2 w-2 cursor-crosshair bg-green-600 dark:bg-cyan-400 ${
-                            arrasto?.campo === col.campo && arrasto.origem === indice ? "block" : "hidden group-hover/celula:block"
+                            arrasto?.campo === col.campo && arrasto.origem === indice && arrasto.colOrigem === indiceCol ? "block" : "hidden group-hover/celula:block"
                           }`}
                         />
                       )}
