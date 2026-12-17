@@ -43,7 +43,7 @@ function Cartao({ item, setor, grande }: { item: ItemFollowUp; setor: (typeof SE
   const local = localFabricacao(item);
   const pintura = setor?.valor === "pintura" || setor?.valor === "jato";
   const imagem = (
-    <div className={`relative flex items-center justify-center overflow-hidden rounded border border-stone-300 bg-white ${grande ? "h-full w-[62%] shrink-0" : "h-[38mm] w-full"}`}>
+    <div className={`relative flex items-center justify-center overflow-hidden rounded border border-stone-300 bg-white ${grande ? "h-full w-[58%] shrink-0" : "min-h-[30mm] w-full flex-1"}`}>
       {foto ? (
         // eslint-disable-next-line @next/next/no-img-element -- imagem servida pelo calc_engine
         <img src={urlImagemFollowUp(foto.sha256)} alt="" className="h-full w-full object-contain" />
@@ -58,12 +58,12 @@ function Cartao({ item, setor, grande }: { item: ItemFollowUp; setor: (typeof SE
   return (
     <article className={`flex h-full break-inside-avoid gap-2 overflow-hidden rounded-md border-2 border-stone-400 p-1.5 ${grande ? "flex-row" : "flex-col"}`}>
       {imagem}
-      <div className="flex min-w-0 flex-1 flex-col gap-1 text-[9.5px] leading-tight">
+      <div className={`flex min-w-0 flex-col gap-1 leading-tight ${grande ? "flex-1 text-[11px]" : "flex-none text-[9.5px]"}`}>
         <div className="flex items-baseline justify-between gap-1">
-          <span className="font-mono text-[13px] font-bold">{item.po}</span>
+          <span className={`font-mono font-bold ${grande ? "text-[16px]" : "text-[13px]"}`}>{item.po}</span>
           <span className="truncate text-[10px] font-semibold text-stone-600">{nomeClienteRelatorio(item.cliente ?? "")}</span>
         </div>
-        <p className={`font-semibold uppercase text-stone-900 ${grande ? "text-[12px] line-clamp-3" : "text-[10.5px] line-clamp-2"}`}>{item.descricao}</p>
+        <p className={`font-semibold uppercase text-stone-900 ${grande ? "text-[14px] line-clamp-4" : "text-[10.5px] line-clamp-2"}`}>{item.descricao}</p>
         <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 font-mono">
           <span>
             <b className="font-sans text-stone-500">MAC </b>
