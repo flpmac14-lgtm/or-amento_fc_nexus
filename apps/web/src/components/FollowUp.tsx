@@ -39,6 +39,7 @@ import { CelulaNotasFaturadas, notasFaturadasDoItem, resumoNotasFaturadas, useNo
 import FollowUpRelatorioAlivio from "@/components/FollowUpRelatorioAlivio";
 import FollowUpRelatorioColeta from "@/components/FollowUpRelatorioColeta";
 import FollowUpRelatorioObra from "@/components/FollowUpRelatorioObra";
+import FollowUpRelatorioPrioridade from "@/components/FollowUpRelatorioPrioridade";
 import FollowUpRelatorioRomaneio from "@/components/FollowUpRelatorioRomaneio";
 import FollowUpSino from "@/components/FollowUpSino";
 import { useLimparComF4 } from "@/lib/atalhoLimpar";
@@ -47,7 +48,7 @@ import { repetirComAbaVisivel } from "@/lib/repetir";
 // Os pedidos novos da Controle de obras chegam a cada 15 min no servidor.
 const RECARREGAR_A_CADA_MS = 5 * 60 * 1000;
 
-type TipoColuna = "foto" | "codigo" | "texto" | "numero" | "prazo" | "etapa" | "status" | "coleta" | "moeda" | "peso" | "edicao" | "material" | "compra" | "nf_faturada";
+type TipoColuna = "foto" | "codigo" | "texto" | "numero" | "prazo" | "etapa" | "status" | "coleta" | "moeda" | "peso" | "edicao" | "material" | "compra" | "nf_faturada" | "prioridade";
 
 interface Coluna {
   campo: keyof ItemFollowUp | "foto" | "compra" | "nf_faturada";
@@ -67,6 +68,9 @@ interface Coluna {
 const COLUNAS: Coluna[] = [
   { campo: "foto", rotulo: "Foto", tipo: "foto", principal: true },
   { campo: "po", rotulo: "PO", tipo: "codigo", principal: true },
+  // Pedido do usuário (17/12/2026): ordem de prioridade igual à bolinha do Corte
+  // (1 = 1º, 2 = 2º…) — alimenta o Relatório de prioridade por setor.
+  { campo: "prioridade", rotulo: "Prioridade", tipo: "prioridade", principal: true, curto: "Prior.", centro: true },
   { campo: "prazo_contratual", rotulo: "Prazo", tipo: "prazo", principal: true },
   { campo: "cliente", rotulo: "Cliente", tipo: "texto", principal: true, curto: "Cli", centro: true },
   { campo: "quantidade", rotulo: "Qtd", tipo: "numero", principal: true, curto: "Qtd", centro: true },
@@ -258,6 +262,7 @@ export default function FollowUp({
   const [relatorioColeta, setRelatorioColeta] = useState(false);
   const [relatorioAlivio, setRelatorioAlivio] = useState(false);
   const [relatorioRomaneio, setRelatorioRomaneio] = useState(false);
+  const [relatorioPrioridade, setRelatorioPrioridade] = useState(false);
   // Relatório por obra: aberto pela barra (vazio) ou pelo card (com o item).
   const [relatorioObra, setRelatorioObra] = useState<{ item: ItemFollowUp | null } | null>(null);
   // "Salvar tudo" — pedido do usuário: mesmo com cada campo salvando sozinho,
@@ -510,6 +515,8 @@ export default function FollowUp({
           if (situacaoEtapa(i[col.campo as keyof ItemFollowUp] as number | null) !== (termo as SituacaoEtapa)) return false;
         } else if (col.tipo === "foto") {
           if ((termo === "com") !== i.imagens.length > 0) return false;
+        } else if (col.tipo === "prioridade") {
+          if ((termo === "com") !== !!i.prioridade) return false;
         } else if (col.tipo === "material") {
           if ((termo === "sim") !== !!i[col.campo as "falta_material" | "material_chegou"]) return false;
         } else if (col.tipo === "edicao") {
@@ -734,6 +741,19 @@ export default function FollowUp({
         return (
           <BarraEtapa valor={item[col.campo as keyof ItemFollowUp] as number | null} cor={corBarra} max={maxBarra} compacta />
         );
+      case "prioridade": {
+        const n = item.prioridade;
+        return n ? (
+          <span
+            title={`${n}º na prioridade`}
+            className="mx-auto flex h-6 min-w-6 items-center justify-center rounded-full bg-orange-500 px-1 font-mono text-[11px] font-bold text-white shadow-sm"
+          >
+            {n}º
+          </span>
+        ) : (
+          <span className="text-xs text-stone-300 dark:text-slate-600">+</span>
+        );
+      }
       case "status":
         return <SeloStatus item={item} ctx={ctx} compacto />;
       case "prazo":
@@ -967,6 +987,15 @@ export default function FollowUp({
                   dica="Pedidos de um cliente com coleta numa data — A4 paisagem, agrupado por pintura"
                 >
                   Relatório de coleta
+                </ItemMenu>
+                <ItemMenu
+                  onClick={() => {
+                    fechar();
+                    setRelatorioPrioridade(true);
+                  }}
+                  dica="Pedidos com Prioridade (1º, 2º…) de um setor — Caldeiraria, Solda, Usinagem, Jato ou Pintura — A4 paisagem com foto grande"
+                >
+                  Relatório de prioridade
                 </ItemMenu>
                 <ItemMenu
                   onClick={() => {
@@ -1225,6 +1254,17 @@ Plano: ${e.plano_pintura ?? "—"}`}
                       <option value="sim">Marcadas</option>
                       <option value="nao">Sem</option>
                     </select>
+                  ) : col.tipo === "prioridade" ? (
+                    <select
+                      value={filtrosColuna.prioridade ?? ""}
+                      onChange={(e) => setFiltroColuna("prioridade", e.target.value)}
+                      className={`${classeFiltroColuna} !min-w-0 !px-0.5`}
+                      aria-label="Filtrar por prioridade"
+                    >
+                      <option value="">Todas</option>
+                      <option value="com">Com</option>
+                      <option value="sem">Sem</option>
+                    </select>
                   ) : col.tipo === "foto" ? (
                     <select
                       value={filtrosColuna.foto ?? ""}
@@ -1408,6 +1448,7 @@ Plano: ${e.plano_pintura ?? "—"}`}
 
       {relatorioColeta && <FollowUpRelatorioColeta itens={itens} onFechar={() => setRelatorioColeta(false)} />}
       {relatorioAlivio && <FollowUpRelatorioAlivio itens={itens} onFechar={() => setRelatorioAlivio(false)} />}
+      {relatorioPrioridade && <FollowUpRelatorioPrioridade itens={itens} onFechar={() => setRelatorioPrioridade(false)} />}
       {relatorioRomaneio && <FollowUpRelatorioRomaneio itens={itens} onFechar={() => setRelatorioRomaneio(false)} />}
       {relatorioObra && (
         <FollowUpRelatorioObra itens={itens} itemInicial={relatorioObra.item} onFechar={() => setRelatorioObra(null)} />

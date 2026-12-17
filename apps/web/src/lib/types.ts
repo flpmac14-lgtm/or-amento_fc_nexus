@@ -561,6 +561,8 @@ export interface ItemFollowUp {
   falta_material: boolean;
   // Tique M.Chegou (migration 0056): material chegou do fornecedor — linha deixa de ficar vermelha.
   material_chegou?: boolean;
+  // Prioridade (migration 0087): 1 = 1º, 2 = 2º… — vazio = sem prioridade.
+  prioridade?: number | null;
   obs_alisson: string | null;
   st: string | null;
   nf: string | null;

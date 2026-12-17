@@ -18,7 +18,7 @@ export const ETAPAS: { campo: EtapaFollowUp; rotulo: string; nome: string }[] = 
 // Campos de acompanhamento — os únicos editáveis no app. O resto vem da
 // Controle de obras (PROCV pelo PO) ou é calculado (Status, Ano).
 // Espelha CAMPOS_EDITAVEIS de services/calc_engine/app/follow_up_mae.py.
-export type TipoEdicao = "etapa" | "coleta" | "texto" | "numero" | "booleano";
+export type TipoEdicao = "etapa" | "coleta" | "texto" | "numero" | "booleano" | "prioridade";
 export const CAMPOS_EDITAVEIS: Record<string, TipoEdicao> = {
   ...Object.fromEntries(["eng", "cor", "mon", "sol", "usi", "dob", "jat", "pin"].map((e) => [e, "etapa" as const])),
   coleta: "coleta",
@@ -29,7 +29,34 @@ export const CAMPOS_EDITAVEIS: Record<string, TipoEdicao> = {
   preco_previsto: "numero",
   falta_material: "booleano",
   material_chegou: "booleano",
+  prioridade: "prioridade",
 };
+
+// --- Relatório de prioridade (pedido do usuário, 17/12/2026) ------------------
+// Setores do relatório e a etapa do Follow up que mostra o avanço de cada um.
+// Caldeiraria = etapa MON (Montagem).
+export const SETORES_PRIORIDADE: { valor: string; nome: string; etapa: EtapaFollowUp }[] = [
+  { valor: "caldeiraria", nome: "Caldeiraria", etapa: "mon" },
+  { valor: "solda", nome: "Solda", etapa: "sol" },
+  { valor: "usinagem", nome: "Usinagem", etapa: "usi" },
+  { valor: "jato", nome: "Jato", etapa: "jat" },
+  { valor: "pintura", nome: "Pintura", etapa: "pin" },
+];
+
+/** Pedidos com prioridade que ainda têm o que fazer no setor (etapa < 100), na ordem 1º, 2º… */
+export function itensPrioridade(itens: ItemFollowUp[], setor: string, cliente = ""): ItemFollowUp[] {
+  const s = SETORES_PRIORIDADE.find((x) => x.valor === setor);
+  return itens
+    .filter((i) => i.presente_na_ultima_importacao && i.prioridade)
+    .filter((i) => !cliente || i.cliente === cliente)
+    .filter((i) => !s || (i[s.etapa] ?? 0) < 100)
+    .sort(
+      (a, b) =>
+        (a.prioridade ?? 999) - (b.prioridade ?? 999) ||
+        (a.prazo_contratual ?? "9999").localeCompare(b.prazo_contratual ?? "9999") ||
+        a.po.localeCompare(b.po, "pt-BR", { numeric: true }),
+    );
+}
 
 /** Ainda esperando material: F.Material marcado e M.Chegou não (pedido do usuário, 21/10/2026). */
 export function faltaMaterial(i: ItemFollowUp): boolean {

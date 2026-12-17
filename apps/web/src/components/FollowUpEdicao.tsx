@@ -108,8 +108,8 @@ export function CelulaEditavel({
           min={tipo === "etapa" ? 0 : undefined}
           max={tipo === "etapa" ? 100 : undefined}
           step={tipo === "etapa" ? 5 : undefined}
-          inputMode={tipo === "etapa" || tipo === "numero" ? "decimal" : undefined}
-          placeholder={tipo === "coleta" ? "dd/mm/aaaa ou texto" : tipo === "etapa" ? "0–100" : ""}
+          inputMode={tipo === "prioridade" ? "numeric" : tipo === "etapa" || tipo === "numero" ? "decimal" : undefined}
+          placeholder={tipo === "coleta" ? "dd/mm/aaaa ou texto" : tipo === "etapa" ? "0–100" : tipo === "prioridade" ? "1, 2, 3…" : ""}
           value={rascunho}
           onChange={(e) => setRascunho(e.target.value)}
           onBlur={confirmar}
@@ -117,7 +117,7 @@ export function CelulaEditavel({
             if (e.key === "Enter") confirmar();
             if (e.key === "Escape") setEditando(false);
           }}
-          className={`${classeInput} ${tipo === "etapa" ? "w-16" : "min-w-[8rem]"}`}
+          className={`${classeInput} ${tipo === "etapa" || tipo === "prioridade" ? "w-16" : "min-w-[8rem]"}`}
         />
       </div>
     );
@@ -183,8 +183,8 @@ export function CampoEditavel({
           min={tipo === "etapa" ? 0 : undefined}
           max={tipo === "etapa" ? 100 : undefined}
           step={tipo === "etapa" ? 5 : undefined}
-          inputMode={tipo === "etapa" || tipo === "numero" ? "decimal" : undefined}
-          placeholder={tipo === "coleta" ? "dd/mm/aaaa ou texto" : tipo === "etapa" ? "0–100" : ""}
+          inputMode={tipo === "prioridade" ? "numeric" : tipo === "etapa" || tipo === "numero" ? "decimal" : undefined}
+          placeholder={tipo === "coleta" ? "dd/mm/aaaa ou texto" : tipo === "etapa" ? "0–100" : tipo === "prioridade" ? "1, 2, 3…" : ""}
           value={rascunho}
           onChange={(e) => mudar(e.target.value)}
           onBlur={sair}

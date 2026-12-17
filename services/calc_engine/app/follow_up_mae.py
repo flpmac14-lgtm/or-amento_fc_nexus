@@ -59,6 +59,8 @@ CAMPOS_EDITAVEIS: dict[str, str] = {
     "falta_material": "booleano",
     # Tique M.Chegou (migration 0056): o material chegou do fornecedor.
     "material_chegou": "booleano",
+    # Prioridade (migration 0087): 1 = 1º, 2 = 2º… — igual à ordem do Corte.
+    "prioridade": "prioridade",
 }
 
 _NOMES_ETAPAS = {"eng": "Engenharia", "cor": "Corte", "mon": "Montagem", "sol": "Solda",
@@ -256,6 +258,11 @@ def _converter_edicao(campo: str, valor):
         return valor is True or str(valor).strip().lower() in ("true", "1", "sim")
     if valor is None or (isinstance(valor, str) and valor.strip() == ""):
         return None
+    if tipo == "prioridade":
+        texto = str(valor).strip().rstrip("ºo°ª.").strip()
+        if not texto.isdigit() or not 1 <= int(texto) <= 999:
+            raise ValueError("Prioridade: informe um número inteiro de 1 a 999 (1 = 1º).")
+        return int(texto)
     if tipo == "etapa":
         n = valor if isinstance(valor, (int, float)) and not isinstance(valor, bool) else _numero_br(str(valor))
         if n is None or not 0 <= float(n) <= 100:
