@@ -24,10 +24,7 @@ export default function FollowUpRelatorioPrioridade({ itens, onFechar }: { itens
         .sort((a, b) => a.localeCompare(b, "pt-BR")),
     [itens],
   );
-  const contagem = useMemo(
-    () => Object.fromEntries(SETORES_PRIORIDADE.map((s) => [s.valor, itensPrioridade(itens, s.valor, cliente).length])),
-    [itens, cliente],
-  );
+  const total = useMemo(() => itensPrioridade(itens, cliente).length, [itens, cliente]);
 
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
@@ -53,7 +50,7 @@ export default function FollowUpRelatorioPrioridade({ itens, onFechar }: { itens
         <div>
           <h2 className="text-lg font-bold text-stone-900 dark:text-white">Relatório de prioridade</h2>
           <p className="text-sm text-stone-600 dark:text-slate-400">
-            Pedidos com número na coluna Prioridade, na ordem 1º, 2º, 3º… Só entram os que ainda não estão 100% no setor.
+            Pedidos com número na coluna Prioridade, na ordem 1º, 2º, 3º…
             Sai em folha A4 paisagem, com a foto em destaque.
           </p>
         </div>
@@ -80,7 +77,6 @@ export default function FollowUpRelatorioPrioridade({ itens, onFechar }: { itens
                   />
                   {s.nome}
                 </span>
-                <span className="font-mono text-xs text-stone-500 dark:text-slate-400">{contagem[s.valor]}</span>
               </label>
             ))}
           </div>
@@ -114,11 +110,11 @@ export default function FollowUpRelatorioPrioridade({ itens, onFechar }: { itens
           <button
             type="button"
             onClick={gerar}
-            disabled={!contagem[setor]}
-            title={contagem[setor] ? "" : "Nenhum pedido com prioridade pendente nesse setor"}
+            disabled={!total}
+            title={total ? `${total} pedido(s) com prioridade` : "Nenhum pedido com número na coluna Prioridade"}
             className="rounded-lg bg-green-600 dark:bg-cyan-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-green-700 dark:hover:bg-cyan-500 disabled:opacity-50"
           >
-            Gerar relatório
+            Gerar relatório{total ? ` (${total})` : ""}
           </button>
         </div>
       </div>

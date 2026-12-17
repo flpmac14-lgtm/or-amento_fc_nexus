@@ -4,7 +4,7 @@
 // com a coluna Prioridade preenchida (1º, 2º…), de um setor (Caldeiraria,
 // Solda, Usinagem, Jato ou Pintura), sempre em folha A4 paisagem, didático,
 // com a FOTO em destaque e só as informações que importam pro chão de fábrica.
-// Só entram os pedidos que ainda não estão 100% na etapa do setor.
+// Não leva em conta as porcentagens das etapas (pedido do usuário): entram todos com prioridade.
 // Parâmetros: ?setor=solda&cliente=W1&folha=4|6
 
 import { useSearchParams } from "next/navigation";
@@ -13,7 +13,7 @@ import { renderBrandIcon } from "@/app/brand-icon";
 import { listarFollowUp, urlImagemFollowUp } from "@/lib/api";
 import { nomeClienteRelatorio } from "@/lib/clientes";
 import { formatarDataBr, formatarNumero } from "@/lib/format";
-import { ETAPAS, ROTULO_PRAZO, SETORES_PRIORIDADE, itensPrioridade, normalizarBusca, situacaoPrazo } from "@/lib/followUp";
+import { ROTULO_PRAZO, SETORES_PRIORIDADE, itensPrioridade, normalizarBusca, situacaoPrazo } from "@/lib/followUp";
 import type { ItemFollowUp } from "@/lib/types";
 
 const COR_PRAZO: Record<string, string> = {
@@ -30,15 +30,8 @@ function localFabricacao(i: ItemFollowUp): string {
   return !f || normalizarBusca(f).startsWith("macfa") ? "Macfab" : f;
 }
 
-function corEtapa(v: number | null): string {
-  if (v === null || v <= 0) return "bg-white text-stone-400";
-  if (v >= 100) return "bg-green-600 text-white";
-  return "bg-amber-300 text-amber-950";
-}
-
 function Cartao({ item, setor, grande }: { item: ItemFollowUp; setor: (typeof SETORES_PRIORIDADE)[number] | undefined; grande: boolean }) {
   const foto = item.imagens[0];
-  const avanco = setor ? (item[setor.etapa] ?? 0) : null;
   const prazo = situacaoPrazo(item.prazo_contratual);
   const local = localFabricacao(item);
   const pintura = setor?.valor === "pintura" || setor?.valor === "jato";
@@ -88,30 +81,6 @@ function Cartao({ item, setor, grande }: { item: ItemFollowUp; setor: (typeof SE
           </span>
           <span className="text-[8.5px] text-stone-500">{ROTULO_PRAZO[prazo]}</span>
         </div>
-        {setor && avanco !== null && (
-          <div className="flex items-center gap-1.5">
-            <span className="w-[16mm] shrink-0 text-[9px] font-bold uppercase">{setor.nome}</span>
-            <div className="relative h-[4mm] flex-1 overflow-hidden rounded border border-stone-400 bg-white">
-              <div className="h-full bg-orange-400" style={{ width: `${Math.min(100, avanco)}%` }} />
-              <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold">{avanco}% feito</span>
-            </div>
-          </div>
-        )}
-        <div className="flex gap-px">
-          {ETAPAS.map((e) => {
-            const v = item[e.campo];
-            return (
-              <span
-                key={e.campo}
-                title={e.nome}
-                className={`flex flex-1 flex-col items-center rounded-sm border border-stone-300 py-px text-[7px] leading-none ${corEtapa(v)} ${setor?.etapa === e.campo ? "ring-2 ring-orange-500" : ""}`}
-              >
-                <b>{e.rotulo}</b>
-                <span>{v === null ? "–" : `${v}`}</span>
-              </span>
-            );
-          })}
-        </div>
         {pintura && (item.plano_pintura || item.cor2 || item.cor_2) && (
           <p className="line-clamp-2 rounded bg-sky-50 px-1 text-[8.5px]">
             <b>Pintura:</b> {[item.plano_pintura, item.cor2, item.cor_2].filter(Boolean).join(" · ")}
@@ -157,7 +126,7 @@ function Relatorio() {
     document.title = `Prioridade - ${setor?.nome ?? ""}${cliente ? ` - ${cliente}` : ""}`;
   }, [setor, cliente]);
 
-  const itens = useMemo(() => itensPrioridade(todos ?? [], setorValor, cliente), [todos, setorValor, cliente]);
+  const itens = useMemo(() => itensPrioridade(todos ?? [], cliente), [todos, cliente]);
   const clientes = useMemo(
     () => [...new Set((todos ?? []).filter((i) => i.prioridade).map((i) => i.cliente ?? "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")),
     [todos],
@@ -257,9 +226,8 @@ function Relatorio() {
 
           <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-300 pt-1 text-[8px] text-stone-500">
             <span>
-              Ordem pela coluna Prioridade do Follow up (1º primeiro; empate = prazo mais próximo). Etapas: verde = 100%, amarelo =
-              em andamento, branco = não começou; contorno laranja = etapa deste setor. Quando o setor chega a 100%, o pedido sai
-              do relatório.
+              Ordem pela coluna Prioridade do Follow up (1º primeiro; empate = prazo mais próximo). Para tirar um pedido do
+              relatório, apague o número dele na coluna Prioridade.
             </span>
             <span className="flex shrink-0 items-center gap-1 italic">
               {renderBrandIcon(12)} Desenvolvido por FC Nexus

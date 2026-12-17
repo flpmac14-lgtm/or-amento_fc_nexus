@@ -33,23 +33,21 @@ export const CAMPOS_EDITAVEIS: Record<string, TipoEdicao> = {
 };
 
 // --- Relatório de prioridade (pedido do usuário, 17/12/2026) ------------------
-// Setores do relatório e a etapa do Follow up que mostra o avanço de cada um.
-// Caldeiraria = etapa MON (Montagem).
-export const SETORES_PRIORIDADE: { valor: string; nome: string; etapa: EtapaFollowUp }[] = [
-  { valor: "caldeiraria", nome: "Caldeiraria", etapa: "mon" },
-  { valor: "solda", nome: "Solda", etapa: "sol" },
-  { valor: "usinagem", nome: "Usinagem", etapa: "usi" },
-  { valor: "jato", nome: "Jato", etapa: "jat" },
-  { valor: "pintura", nome: "Pintura", etapa: "pin" },
+// Setores do relatório (o setor só dá o título da folha). Pedido do usuário
+// (17/12/2026): o relatório NÃO leva em conta as porcentagens das etapas.
+export const SETORES_PRIORIDADE: { valor: string; nome: string }[] = [
+  { valor: "caldeiraria", nome: "Caldeiraria" },
+  { valor: "solda", nome: "Solda" },
+  { valor: "usinagem", nome: "Usinagem" },
+  { valor: "jato", nome: "Jato" },
+  { valor: "pintura", nome: "Pintura" },
 ];
 
-/** Pedidos com prioridade que ainda têm o que fazer no setor (etapa < 100), na ordem 1º, 2º… */
-export function itensPrioridade(itens: ItemFollowUp[], setor: string, cliente = ""): ItemFollowUp[] {
-  const s = SETORES_PRIORIDADE.find((x) => x.valor === setor);
+/** Pedidos com número na coluna Prioridade, na ordem 1º, 2º… (sem olhar as porcentagens das etapas). */
+export function itensPrioridade(itens: ItemFollowUp[], cliente = ""): ItemFollowUp[] {
   return itens
     .filter((i) => i.presente_na_ultima_importacao && i.prioridade)
     .filter((i) => !cliente || i.cliente === cliente)
-    .filter((i) => !s || (i[s.etapa] ?? 0) < 100)
     .sort(
       (a, b) =>
         (a.prioridade ?? 999) - (b.prioridade ?? 999) ||
