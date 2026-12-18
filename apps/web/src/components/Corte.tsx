@@ -61,6 +61,53 @@ function macsDe(p: ProgramaCorte): string[] {
 
 type Filtro = "recentes" | "cortando" | "falta" | "finalizados" | "todos";
 
+// Busca por outros campos além do nº do programa (pedido do usuário):
+// desenho, MAC, pedido etc. — procura nas peças de cada programa e soma
+// aos filtros de situação (Para cortar, Cortando…).
+type Campo = "programa" | "desenho" | "mac" | "pedido" | "descricao" | "mp" | "cliente" | "nri";
+
+const CAMPOS: { campo: Campo; rotulo: string; dica: string }[] = [
+  { campo: "programa", rotulo: "Programa", dica: "Digite o número" },
+  { campo: "desenho", rotulo: "Desenho", dica: "Nº do desenho" },
+  { campo: "mac", rotulo: "MAC", dica: "Nº da MAC (obra)" },
+  { campo: "pedido", rotulo: "Pedido", dica: "Nº do pedido" },
+  { campo: "descricao", rotulo: "Descrição", dica: "Parte da descrição da peça" },
+  { campo: "mp", rotulo: "MP", dica: "Matéria-prima (ex.: CH 1/4)" },
+  { campo: "cliente", rotulo: "Cliente", dica: "Código do cliente (A1, W1…)" },
+  { campo: "nri", rotulo: "NRI", dica: "Nº do NRI" },
+];
+
+// Compara sem acento, maiúscula, espaço, ponto ou traço: "DES-12.3" acha "des123".
+function normalizar(t: string | null | undefined): string {
+  return (t ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9/]/g, "");
+}
+
+function combina(p: ProgramaCorte, campo: Campo, termo: string): boolean {
+  const t = normalizar(termo);
+  if (!t) return true;
+  const tem = (v: string | null | undefined) => normalizar(v).includes(t);
+  switch (campo) {
+    case "programa":
+      return p.programa.startsWith(termo);
+    case "nri":
+      return tem(p.nri);
+    case "mp":
+      return p.mps.some(tem) || p.itens.some((i) => tem(i.mp));
+    case "mac": {
+      const semMac = t.replace(/^mac/, "");
+      return p.itens.some((i) => normalizar(i.mac).replace(/^mac/, "").includes(semMac));
+    }
+    case "cliente":
+      return p.itens.some((i) => tem(i.cliente) || tem(rotuloCliente(i.cliente)));
+    default:
+      return p.itens.some((i) => tem(i[campo]));
+  }
+}
+
 const MARCAS: {
   marca: MarcaCorte;
   rotulo: string;
@@ -178,6 +225,16 @@ export default function Corte({
   const [usuario, setUsuario] = useState<string | null>(null);
   const [numero, setNumero] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("recentes");
+  const [campo, setCampo] = useState<Campo>("programa");
+  const porPrograma = campo === "programa";
+  // Busca por desenho/MAC/pedido…: só os programas com alguma peça que combina.
+  const buscados = useMemo(
+    () =>
+      numero && !porPrograma
+        ? programas.filter((p) => combina(p, campo, numero))
+        : programas,
+    [programas, numero, campo, porPrograma],
+  );
   const [abertoNum, setAbertoNum] = useState<string | null>(null);
   const [salvando, setSalvando] = useState<MarcaCorte | null>(null);
   const [agora, setAgora] = useState(0);
@@ -238,9 +295,9 @@ export default function Corte({
       cortando: 0,
       falta: 0,
       finalizados: 0,
-      todos: programas.length,
+      todos: buscados.length,
     };
-    for (const p of programas) {
+    for (const p of buscados) {
       if (p.finalizado_em) c.finalizados++;
       else {
         if (p.cortando_em) c.cortando++;
@@ -255,7 +312,7 @@ export default function Corte({
       }
     }
     return c;
-  }, [programas, agora]);
+  }, [buscados, agora]);
 
   const lista = useMemo(() => {
     // O que está cortando sempre no topo (pedido do usuário); depois os que
@@ -266,12 +323,12 @@ export default function Corte({
       situacao(p).texto === "Cortando" ? -1 : p.nao_cortar ? 2e9 : (p.ordem ?? 1e9);
     const cortandoPrimeiro = (l: ProgramaCorte[]) =>
       [...l].sort((a, b) => peso(a) - peso(b) || 0);
-    if (numero)
+    if (numero && porPrograma)
       return cortandoPrimeiro(
         programas.filter((p) => p.programa.startsWith(numero)).slice(0, 60),
       );
     const limite = agora - DIAS_RECENTES * 86400000;
-    return cortandoPrimeiro(programas.filter((p) => {
+    return cortandoPrimeiro(buscados.filter((p) => {
       if (filtro === "todos") return true;
       if (filtro === "finalizados") return !!p.finalizado_em;
       if (p.finalizado_em) return false;
@@ -284,9 +341,10 @@ export default function Corte({
         (!!p.liberado_em && new Date(p.liberado_em).getTime() >= limite)
       );
     }));
-  }, [programas, numero, filtro, agora]);
+  }, [programas, buscados, porPrograma, numero, filtro, agora]);
 
   function digitar(valor: string) {
+    if (!porPrograma) return setNumero(valor);
     const so = valor.replace(/\D/g, "");
     setNumero(so);
     // Número completo (nenhum outro programa começa com ele): abre direto.
@@ -329,6 +387,7 @@ export default function Corte({
   useLimparComF4("corte", () => {
     setNumero("");
     setFiltro("recentes");
+    setCampo("programa");
   });
 
   function editarOrdem(p: ProgramaCorte) {
@@ -424,23 +483,45 @@ export default function Corte({
             </div>
           )}
           <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 p-3 sm:p-4">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-sm font-semibold text-stone-700 dark:text-slate-300">
+                Buscar por
+              </span>
+              {CAMPOS.map((c) => (
+                <button
+                  key={c.campo}
+                  type="button"
+                  onClick={() => {
+                    setCampo(c.campo);
+                    setNumero("");
+                  }}
+                  className={`rounded-lg border px-3 py-1 text-sm font-semibold ${
+                    campo === c.campo
+                      ? "border-sky-600 bg-sky-600 text-white dark:border-cyan-500 dark:bg-cyan-600"
+                      : "border-stone-300 text-stone-600 dark:border-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {c.rotulo}
+                </button>
+              ))}
+            </div>
             <label className="flex flex-col gap-1">
-              <span className="text-sm font-semibold text-stone-700 dark:text-slate-300">
-                Nº do programa
+              <span className="sr-only">
+                {CAMPOS.find((c) => c.campo === campo)?.rotulo}
               </span>
               <div className="flex gap-2">
                 <input
                   value={numero}
                   onChange={(e) => digitar(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && numero)
+                    if (e.key === "Enter" && numero && porPrograma)
                       if (porNumero.has(numero)) setAbertoNum(numero);
                       else lancarManual(numero);
                   }}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
+                  inputMode={porPrograma ? "numeric" : "text"}
+                  pattern={porPrograma ? "[0-9]*" : undefined}
                   autoComplete="off"
-                  placeholder="Digite o número"
+                  placeholder={CAMPOS.find((c) => c.campo === campo)?.dica}
                   className="h-16 min-w-0 flex-1 rounded-xl border-2 border-stone-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-4 font-mono text-3xl font-bold text-stone-900 dark:text-white outline-none focus:border-green-600 dark:focus:border-cyan-400"
                 />
                 {numero && (
@@ -455,7 +536,7 @@ export default function Corte({
                 )}
               </div>
             </label>
-            {!numero && (
+            {(!numero || !porPrograma) && (
               <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
                 {(
                   [
@@ -626,7 +707,7 @@ export default function Corte({
               );
             })}
           </div>
-          {numero && !porNumero.has(numero) && !carregando && (
+          {numero && porPrograma && !porNumero.has(numero) && !carregando && (
             <button
               type="button"
               onClick={() => lancarManual(numero)}
@@ -645,8 +726,10 @@ export default function Corte({
             <p className="py-10 text-center text-stone-500 dark:text-slate-400">
               {carregando
                 ? "Carregando… (o servidor pode levar até 1 minuto para acordar)"
-                : numero
+                : numero && porPrograma
                   ? `Nenhum programa começando com ${numero}.`
+                  : numero
+                  ? `Nenhum programa com ${CAMPOS.find((c) => c.campo === campo)?.rotulo} "${numero}" neste filtro — tente "Todos".`
                   : "Nenhum programa aqui."}
             </p>
           )}
