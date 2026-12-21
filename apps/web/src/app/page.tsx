@@ -20,6 +20,7 @@ import {
   type ItemEstruturadoIA,
 } from "@/lib/api";
 import { converterParaPesoDireto, renumerarItensPorPosicao } from "@/lib/itensCalculados";
+import { overridesDoPerfil, sincronizarParametrosAtivos, type PerfilParametros } from "@/lib/perfisParametros";
 import {
   ESTADO_CALCULO_MANUAL_INICIAL,
   IDENTIFICACAO_CLIENTE_INICIAL,
@@ -323,7 +324,21 @@ export default function Home() {
   // já são os mesmos campos de nível raiz que `entrada` usa (igual
   // `corte_valor_kg`) — ver app/orcamento.py::PARAMS_ESCALARES_SOBRESCREVIVEIS
   // e resolver_params.
-  async function handleEditarLinhaCusto(overrides: Record<string, number | null>) {
+  // Taxas sobrescritas do orçamento aberto (perfil de parâmetros ou "editar" de
+  // uma linha) — o Cálculo manual reenvia em todo recálculo, ver lib/perfisParametros.ts.
+  useEffect(() => {
+    sincronizarParametrosAtivos(resultado?.entrada);
+  }, [resultado]);
+
+  // Perfil de parâmetros (pedido do usuário, 21/12/2026): aplica todas as taxas
+  // de uma vez. O corte tem campo próprio no Cálculo manual — acompanha o perfil.
+  async function handleAplicarPerfil(perfil: PerfilParametros) {
+    const corte = perfil.parametros.corte_valor_kg ?? 1.5;
+    setEstadoManual((atual) => ({ ...atual, corteValorKg: corte.toFixed(2).replace(".", ",") }));
+    await handleEditarLinhaCusto(overridesDoPerfil(perfil));
+  }
+
+  async function handleEditarLinhaCusto(overrides: Record<string, number | string | null>) {
     if (!resultado) return;
     const entradaAtualizada = { ...resultado.entrada, ...overrides };
     const novoOrcamento = await recalcularOrcamento(entradaAtualizada);
@@ -530,7 +545,7 @@ export default function Home() {
         )}
 
         {resultado && modo !== "followup" && (
-          <ResultadoOrcamento resultado={resultado} onEditarLinhaCusto={handleEditarLinhaCusto} />
+          <ResultadoOrcamento resultado={resultado} onEditarLinhaCusto={handleEditarLinhaCusto} onAplicarPerfil={handleAplicarPerfil} />
         )}
 
         <footer className="mt-8 text-xs text-stone-500 dark:text-slate-500">

@@ -42,6 +42,8 @@ import type {
   TuboCatalogo,
 } from "./types";
 
+import { parametrosAtivos } from "./perfisParametros";
+
 const CALC_ENGINE_URL =
   process.env.NEXT_PUBLIC_CALC_ENGINE_URL ?? "http://localhost:8002";
 
@@ -619,6 +621,9 @@ export async function analisarBom(
     body: JSON.stringify({
       bom,
       estimativas: {
+        // Taxas do perfil de parâmetros / editadas no "Custo por processo" —
+        // reenviadas em todo recálculo (ver lib/perfisParametros.ts).
+        ...parametrosAtivos(),
         ...estimativas,
         itens_padrao: itensPadrao,
         insumos_pintura: insumosPinturaPayload,

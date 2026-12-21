@@ -10,6 +10,8 @@ import {
   NOMES_PROCESSO,
 } from "@/lib/format";
 import PainelPesoBase from "@/components/PainelPesoBase";
+import PainelPerfilParametros from "@/components/PainelPerfilParametros";
+import type { PerfilParametros } from "@/lib/perfisParametros";
 
 function Confianca({ valor }: { valor: number }) {
   return (
@@ -297,9 +299,11 @@ interface Props {
   // — a fórmula em si fica fixa, só o valor do parâmetro muda. Ver
   // page.tsx::handleEditarLinhaCusto e app/orcamento.py::resolver_params.
   onEditarLinhaCusto?: (overrides: Record<string, number | null>) => Promise<void>;
+  // Perfil de parâmetros (21/12/2026): aplica um conjunto de taxas de uma vez.
+  onAplicarPerfil?: (perfil: PerfilParametros) => Promise<void>;
 }
 
-export default function ResultadoOrcamento({ resultado, onEditarLinhaCusto }: Props) {
+export default function ResultadoOrcamento({ resultado, onEditarLinhaCusto, onAplicarPerfil }: Props) {
   const { extracao, itens_para_revisao, orcamento } = resultado;
   const pesoBrutoCalculado =
     typeof resultado.entrada.peso_bruto_calculado_kg === "number"
@@ -352,6 +356,14 @@ export default function ResultadoOrcamento({ resultado, onEditarLinhaCusto }: Pr
             ))}
           </ul>
         </section>
+      )}
+
+      {onAplicarPerfil && (
+        <PainelPerfilParametros
+          perfilAtivo={typeof resultado.entrada.perfil_parametros_nome === "string" ? resultado.entrada.perfil_parametros_nome : null}
+          parametrosAtuais={orcamento.parametros ?? resultado.parametros}
+          onAplicar={onAplicarPerfil}
+        />
       )}
 
       <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 p-5">

@@ -22,6 +22,21 @@ from dataclasses import dataclass, field
 from app import geometria
 from app.repositorio_materiais import buscar_info_material, buscar_peso_kg_m_perfil
 
+# Taxas de um perfil de parâmetros (ou editadas linha a linha) que o Cálculo
+# manual reenvia em `estimativas` a cada recálculo — sem isso, o perfil
+# aplicado voltava pro padrão no primeiro item novo (pedido do usuário,
+# 21/12/2026). Mesmas chaves que app/orcamento.py::resolver_params aceita.
+_CHAVES_PARAMETRO_REPASSADAS = (
+    "corte_fator_percentual_adicional",
+    "caldeiraria_fator_h_kg", "caldeiraria_valor_hora",
+    "jateamento_pintura_divisor", "jateamento_pintura_valor_hora",
+    "solda_fator_consumo_percentual", "solda_preco_kg_consumivel",
+    "solda_fator_gas_sobre_consumivel", "solda_preco_unidade_gas",
+    "solda_inox_preco_kg_consumivel", "solda_inox_fator_gas_sobre_consumivel", "solda_inox_preco_unidade_gas",
+    "pintura_fator_l_m2", "pintura_preco_fundo", "pintura_preco_acabamento",
+    "ndt_valor_kg", "embalagem_valor_kg", "transporte_valor_kg", "energia_valor_kg",
+)
+
 LIMIAR_CONFIANCA_ITEM = 0.6
 
 
@@ -254,5 +269,10 @@ def montar_entrada_orcamento(resultado_extracao: dict, estimativas: dict) -> Res
         "corte_valor_kg": estimativas.get("corte_valor_kg"),
         "engenharia_valor_unitario": estimativas.get("engenharia_valor_unitario"),
     }
+    for chave in _CHAVES_PARAMETRO_REPASSADAS:
+        if estimativas.get(chave) is not None:
+            entrada[chave] = estimativas[chave]
+    if estimativas.get("perfil_parametros_nome"):
+        entrada["perfil_parametros_nome"] = str(estimativas["perfil_parametros_nome"])[:120]
 
     return ResultadoAdaptacao(entrada=entrada, itens_para_revisao=itens_para_revisao)

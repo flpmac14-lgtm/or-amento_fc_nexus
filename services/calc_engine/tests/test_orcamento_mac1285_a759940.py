@@ -73,3 +73,22 @@ def test_custo_e_venda_batem_com_resumo():
     assert c.custo_industrial == 37542.44
     assert c.preco_venda_com_impostos == 75084.88
     assert c.preco_venda_por_kg == 65.46
+
+
+def test_adapter_repassa_taxas_do_perfil():
+    """Perfil de parâmetros (21/12/2026): as taxas que o Cálculo manual reenvia
+    em `estimativas` chegam no motor e mudam a caldeiraria."""
+    from app.adapter import montar_entrada_orcamento
+
+    extracao = {"bom": [], "caracteristicas": {}}
+    padrao = montar_entrada_orcamento(extracao, {"peso_liquido_kg": 1147}).entrada
+    perfil = montar_entrada_orcamento(
+        extracao,
+        {"peso_liquido_kg": 1147, "caldeiraria_fator_h_kg": 0.15, "caldeiraria_valor_hora": 66.63,
+         "jateamento_pintura_divisor": 6, "perfil_parametros_nome": "Tanque Weir"},
+    ).entrada
+    assert "caldeiraria_fator_h_kg" not in padrao
+    assert perfil["perfil_parametros_nome"] == "Tanque Weir"
+    cald = lambda e: next(l for l in montar_orcamento(e).linhas if l.codigo == "caldeiraria").valor_liquido
+    assert round(cald(perfil), 2) == round(1147 * 0.15 * 66.63, 2)
+    assert cald(padrao) < cald(perfil)
