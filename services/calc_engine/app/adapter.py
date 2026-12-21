@@ -192,6 +192,12 @@ def montar_entrada_orcamento(resultado_extracao: dict, estimativas: dict) -> Res
             else:
                 motivo = f"Sem preço/kg cadastrado para {norma} ({tipo})"
             itens_para_revisao.append(ItemParaRevisao(item_numero, motivo, confianca_geometria))
+            # O peso é conhecido — só falta o preço. Continua no peso do
+            # orçamento (corte, caldeiraria, NDT, transporte… são por kg);
+            # antes o item sumia do peso também. Achado real (21/12/2026,
+            # MAC_1285 A759940): 11 itens sem preço tiravam 100,56 kg dos
+            # 1.147 kg do desenho.
+            peso_total_kg += peso_kg
             continue
 
         # Perda de material (sobra de corte/compra) digitada no cartão —
