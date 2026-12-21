@@ -8,6 +8,7 @@ import { ROTA_FISCAL, podeVerFiscal } from "@/lib/fiscal";
 import { ROTA_REFORMA, podeVerReforma } from "@/lib/reforma";
 import { ROTA_FINANCEIRO,perfilFinanceiro, perfilFinanceiroConsulta, podeAbrirFinanceiro, podeVerFinanceiro } from "@/lib/financeiro";
 import { atualizarSessaoSupabase } from "@/lib/supabase/proxy";
+import { LEITURA_NEXT_LIBERADA, MENSAGEM_SOMENTE_CONSULTA, contaSomenteConsulta, metodoDeLeitura } from "@/lib/consultor";
 
 // /instalar, manifesto e ícones do app instalável (PWA): públicos — o celular
 // lê antes de qualquer login (ver app/manifest.ts e app/instalar/page.tsx).
@@ -66,6 +67,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Conta somente consulta (rafael, pedido do usuário 21/12/2026): vê tudo,
+  // mas nenhuma API do Next aceita escrita (POST/PUT/PATCH/DELETE).
+  if (
+    user &&
+    contaSomenteConsulta(user) &&
+    request.nextUrl.pathname.startsWith("/api/") &&
+    !metodoDeLeitura(request.method) &&
+    !LEITURA_NEXT_LIBERADA.includes(request.nextUrl.pathname)
+  )
+    return NextResponse.json({ erro: MENSAGEM_SOMENTE_CONSULTA, detail: MENSAGEM_SOMENTE_CONSULTA }, { status: 403 });
+
   // Vendas (página "/" de orçamentos) — pedido do usuário (17/10/2026): só a
   // conta flpmac14 abre; as outras contas de acesso total vão pro Follow up.
   const semVendas = !podeVerFinanceiro(user?.email);
@@ -113,7 +125,7 @@ export async function proxy(request: NextRequest) {
   // Visão Geral: só o admin (ADMIN_EMAILS) e a conta marcelo (acesso
   // "follow_up") — pedido do usuário. Os demais voltam pra sua tela inicial.
   if (user && request.nextUrl.pathname.startsWith(ROTA_VISAO_GERAL)) {
-    if (ehEmailAdmin(user.email) || user.app_metadata?.acesso === ACESSO_SO_FOLLOW_UP) return response;
+    if (ehEmailAdmin(user.email) || contaSomenteConsulta(user) || user.app_metadata?.acesso === ACESSO_SO_FOLLOW_UP) return response;
     const url = request.nextUrl.clone();
     url.pathname = soFollowUp || semVendas ? ROTA_FOLLOW_UP : "/";
     url.search = "";

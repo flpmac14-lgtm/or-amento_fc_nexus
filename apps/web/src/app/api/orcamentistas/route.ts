@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ehEmailAdmin } from "@/lib/admin";
 import { podeVerFinanceiro } from "@/lib/financeiro";
+import { contaSomenteConsulta } from "@/lib/consultor";
 import { emailParaLogin, loginParaEmail } from "@/lib/loginInterno";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/server";
@@ -19,7 +20,8 @@ async function exigirAdmin(soFlpmac14 = false) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!ehEmailAdmin(user?.email) || (soFlpmac14 && !podeVerFinanceiro(user?.email))) {
+  // Conta somente consulta: lista as contas (GET); criar/alterar é barrado no proxy.ts.
+  if ((!ehEmailAdmin(user?.email) && !contaSomenteConsulta(user)) || (soFlpmac14 && !podeVerFinanceiro(user?.email))) {
     return NextResponse.json({ erro: "Acesso restrito ao administrador." }, { status: 403 });
   }
   return null;

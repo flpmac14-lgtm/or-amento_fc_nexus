@@ -6,13 +6,16 @@
 // do DashboardIndustrial).
 
 import type { User } from "@supabase/supabase-js";
+import { emailSomenteConsulta } from "@/lib/consultor";
 
 export const EMAIL_FINANCEIRO = "flpmac14@gmail.com";
 export const ROTA_FINANCEIRO = "/financeiro";
 
 // Conta do usuário (flpmac14): também é a "admin" em outras telas (Ver como, Registro).
+// A conta somente consulta (rafael, lib/consultor.ts) vê o mesmo que ela — as
+// escritas dela são barradas no proxy.ts e no GuardaSomenteConsulta.
 export function podeVerFinanceiro(email: string | null | undefined): boolean {
-  return (email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO;
+  return (email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO || emailSomenteConsulta(email);
 }
 
 // Perfil "financeiro" (gabriele, pedido do usuário 15/10/2026): só o painel, sem Budget.

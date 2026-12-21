@@ -4,12 +4,13 @@
 // críticos por tópico, que viram uma folha Word A4 (lib/pitWord.ts).
 // Aba "Análise de PIT" no módulo Qualidade: só o flpmac14 e o lailto.
 import { EMAIL_FINANCEIRO } from "@/lib/financeiro";
+import { emailSomenteConsulta } from "@/lib/consultor";
 import { DOMINIO_LOGIN_INTERNO } from "@/lib/loginInterno";
 
 const PODEM_ANALISAR = new Set([EMAIL_FINANCEIRO, `lailto@${DOMINIO_LOGIN_INTERNO}`]);
 
 export function podeAnalisarPit(email: string | null | undefined): boolean {
-  return PODEM_ANALISAR.has((email ?? "").trim().toLowerCase());
+  return PODEM_ANALISAR.has((email ?? "").trim().toLowerCase()) || emailSomenteConsulta(email);
 }
 
 // ---- O que a IA devolve (ver app/api/qualidade/pit/route.ts) ----
