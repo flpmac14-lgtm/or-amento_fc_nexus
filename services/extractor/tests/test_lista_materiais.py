@@ -210,3 +210,69 @@ def test_resposta_sem_parsed_devolve_lista_vazia(monkeypatch):
     itens, erro = lm.extrair_lista_materiais([b"fake-png"])
     assert itens == []
     assert erro is None
+
+
+def _cliente_que_falha_no_principal(monkeypatch, modelos_chamados, falhas_principal):
+    from google import genai
+    from google.genai import errors
+
+    class _Resposta:
+        parsed = lm._ListaMateriais(itens=[lm._ItemBOM(posicao="1", descricao="X", quantidade=1, confianca=0.9)])
+
+    class _ModelsFalso:
+        def generate_content(self, **kw):
+            modelos_chamados.append(kw["model"])
+            if kw["model"] == lm.MODEL_ID and modelos_chamados.count(lm.MODEL_ID) <= falhas_principal:
+                raise errors.APIError(503, {"error": {"message": "high demand", "status": "UNAVAILABLE"}})
+            if kw["model"] != lm.MODEL_ID:
+                return _Resposta()
+            return _Resposta()
+
+    class _ClienteFalso:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        models = _ModelsFalso()
+
+    monkeypatch.setattr(genai, "Client", _ClienteFalso)
+
+
+def test_principal_ocupado_usa_modelo_reserva(monkeypatch):
+    monkeypatch.setenv("EXTRACTOR_AI_FALLBACK_ENABLED", "1")
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake-key")
+    monkeypatch.delenv("GEMINI_MODELO_RESERVA", raising=False)
+    esperas = []
+    monkeypatch.setattr(lm.time, "sleep", lambda s: esperas.append(s))
+    modelos = []
+    _cliente_que_falha_no_principal(monkeypatch, modelos, falhas_principal=99)
+
+    itens, erro = lm.extrair_lista_materiais([b"fake-png"])
+    assert erro is None and itens and len(itens) == 1
+    assert modelos == [lm.MODEL_ID] * 3 + [lm.MODELO_RESERVA_PADRAO]
+    assert esperas == [5, 15, 3]
+
+
+def test_reserva_desligado_pelo_env(monkeypatch):
+    monkeypatch.setenv("EXTRACTOR_AI_FALLBACK_ENABLED", "1")
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake-key")
+    monkeypatch.setenv("GEMINI_MODELO_RESERVA", "")
+    monkeypatch.setattr(lm.time, "sleep", lambda *_a: None)
+    modelos = []
+    _cliente_que_falha_no_principal(monkeypatch, modelos, falhas_principal=99)
+
+    itens, erro = lm.extrair_lista_materiais([b"fake-png"])
+    assert itens is None and "503" in erro
+    assert modelos == [lm.MODEL_ID] * 3
+
+
+def test_principal_volta_na_segunda_tentativa_sem_reserva(monkeypatch):
+    monkeypatch.setenv("EXTRACTOR_AI_FALLBACK_ENABLED", "1")
+    monkeypatch.setenv("GOOGLE_API_KEY", "fake-key")
+    monkeypatch.delenv("GEMINI_MODELO_RESERVA", raising=False)
+    monkeypatch.setattr(lm.time, "sleep", lambda *_a: None)
+    modelos = []
+    _cliente_que_falha_no_principal(monkeypatch, modelos, falhas_principal=1)
+
+    itens, erro = lm.extrair_lista_materiais([b"fake-png"])
+    assert erro is None and itens
+    assert modelos == [lm.MODEL_ID, lm.MODEL_ID]

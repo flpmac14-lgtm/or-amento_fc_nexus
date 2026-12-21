@@ -172,8 +172,35 @@ def _validar_item_estruturado(bruto: dict) -> dict:
 # inválido, 403 chave sem permissão etc.) não tem porque repetir, o
 # resultado seria o mesmo.
 _CODIGOS_TRANSITORIOS = {429, 500, 503, 504}
-_TENTATIVAS = 2
-_ESPERA_ENTRE_TENTATIVAS_S = 4
+
+# Modelo reserva — pedido do usuário (21/12/2026), depois de um 503 "high
+# demand" do Flash-Lite nas duas tentativas: se o modelo principal continuar
+# ocupado, tenta um outro (fila própria no Google). Só entra depois de 3
+# falhas passageiras seguidas do principal, então quase nunca é usado (e é o
+# único ponto em que o custo por desenho pode subir). GEMINI_MODELO_RESERVA=""
+# no .env desliga.
+MODELO_RESERVA_PADRAO = "gemini-3.5-flash"
+
+
+def _modelo_reserva() -> str | None:
+    return os.environ.get("GEMINI_MODELO_RESERVA", MODELO_RESERVA_PADRAO).strip() or None
+
+
+def _plano_tentativas() -> list[tuple[str, float]]:
+    """(modelo, espera em segundos antes da tentativa). Principal 3x com espera
+    crescente (o pico de demanda do Google costuma passar em segundos), depois
+    o reserva 2x. Esperas somadas ~48 s: cabe folgado nos 180 s que o
+    calc_engine espera pelo extrator (ver _PRAZO_TOTAL_S)."""
+    plano: list[tuple[str, float]] = [(MODEL_ID, 0), (MODEL_ID, 5), (MODEL_ID, 15)]
+    reserva = _modelo_reserva()
+    if reserva and reserva != MODEL_ID:
+        plano += [(reserva, 3), (reserva, 25)]
+    return plano
+
+
+_TENTATIVAS = len(_plano_tentativas())
+# Não começa tentativa nova depois disso (o calc_engine desiste em 180 s).
+_PRAZO_TOTAL_S = 120
 
 
 def extrair_lista_materiais(paginas_png: list[bytes]) -> tuple[list[dict] | None, str | None]:
@@ -184,11 +211,11 @@ def extrair_lista_materiais(paginas_png: list[bytes]) -> tuple[list[dict] | None
     timeout, modelo sobrecarregado etc.) ficava só no log do processo,
     inacessível sem entrar no painel do Render pra debugar um 502 genérico.
 
-    Erro transitório (429/500/503/504, achado real em produção: dois
-    desenhos seguidos falharam por sobrecarga do modelo) ganha até
-    `_TENTATIVAS` tentativas com uma pequena espera entre elas antes de
-    desistir — roda dentro de run_in_threadpool (ver main.py), então o
-    time.sleep aqui não trava o event loop do serviço."""
+    Erro transitório (429/500/503/504, achado real em produção: desenhos
+    falharam por sobrecarga do modelo) segue `_plano_tentativas()`: o modelo
+    principal 3x com espera crescente e depois o modelo reserva — roda dentro
+    de run_in_threadpool (ver main.py), então o time.sleep aqui não trava o
+    event loop do serviço."""
     if not fallback_habilitado():
         return None, "Extração de lista de materiais por IA não está configurada neste ambiente."
     if not paginas_png:
@@ -204,11 +231,18 @@ def extrair_lista_materiais(paginas_png: list[bytes]) -> tuple[list[dict] | None
     ]
     partes.append("Extraia a lista de materiais (BOM) deste desenho técnico.")
 
-    for tentativa in range(1, _TENTATIVAS + 1):
+    plano = _plano_tentativas()
+    inicio = time.monotonic()
+    motivo = "Falhou após todas as tentativas."
+    for tentativa, (modelo, espera) in enumerate(plano, start=1):
+        if tentativa > 1:
+            if time.monotonic() - inicio + espera > _PRAZO_TOTAL_S:
+                break
+            time.sleep(espera)
         try:
             client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
             resposta = client.models.generate_content(
-                model=MODEL_ID,
+                model=modelo,
                 contents=partes,
                 config=types.GenerateContentConfig(
                     system_instruction=PROMPT_LISTA_MATERIAIS,
@@ -228,20 +262,20 @@ def extrair_lista_materiais(paginas_png: list[bytes]) -> tuple[list[dict] | None
                 )
                 return [], None
             itens = [_validar_item_estruturado(item.model_dump()) for item in dados.itens]
+            if modelo != MODEL_ID:
+                print(f"[ai_fallback] extrair_lista_materiais: respondido pelo modelo reserva {modelo}")
             return itens, None
         except errors.APIError as exc:
             motivo = f"{type(exc).__name__}: {exc}"
             transitorio = exc.code in _CODIGOS_TRANSITORIOS
-            ultima_tentativa = tentativa == _TENTATIVAS
             print(
-                f"[ai_fallback] extrair_lista_materiais tentativa {tentativa}/{_TENTATIVAS} "
-                f"falhou: {motivo}"
+                f"[ai_fallback] extrair_lista_materiais tentativa {tentativa}/{len(plano)} "
+                f"({modelo}) falhou: {motivo}"
             )
-            if not transitorio or ultima_tentativa:
+            if not transitorio:
                 return None, motivo
-            time.sleep(_ESPERA_ENTRE_TENTATIVAS_S)
         except Exception as exc:
             motivo = f"{type(exc).__name__}: {exc}"
             print(f"[ai_fallback] extrair_lista_materiais falhou: {motivo}")
             return None, motivo
-    return None, "Falhou após todas as tentativas."
+    return None, f"O Google não respondeu agora (sobrecarga ou limite de uso) — {len(plano)} tentativas, inclusive o modelo reserva. Tente de novo em alguns minutos. ({motivo})"
