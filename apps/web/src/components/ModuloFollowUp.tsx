@@ -263,11 +263,11 @@ export default function ModuloFollowUp({
           <Corte comHistorico={perfil !== "corte"} />
         </ProvedorPdfsCorte>
       )}
-      {/* marcelo (PCP, perfil follow_up): só consulta — pedido do usuário (19/10/2026). */}
-      {visao === "usinagem" && <ApontamentoSetor key="usinagem" config={CONFIG_USINAGEM} somenteLeitura={perfil === "follow_up"} />}
-      {visao === "caldeiraria" && <ApontamentoSetor key="caldeiraria" config={CONFIG_CALDEIRARIA} somenteLeitura={perfil === "follow_up"} />}
+      {/* marcelo (PCP, perfil follow_up): era só consulta (19/10/2026); desde 22/12/2026 aponta também (lib/pcp.ts). */}
+      {visao === "usinagem" && <ApontamentoSetor key="usinagem" config={CONFIG_USINAGEM} />}
+      {visao === "caldeiraria" && <ApontamentoSetor key="caldeiraria" config={CONFIG_CALDEIRARIA} />}
       {visao === "pintura" && (
-        <ApontamentoSetor key="pintura" config={CONFIG_PINTURA} somenteLeitura={perfil === "qualidade" || perfil === "follow_up"} />
+        <ApontamentoSetor key="pintura" config={CONFIG_PINTURA} somenteLeitura={perfil === "qualidade"} />
       )}
       {visao === "qualidade" && <Qualidade key="principal" />}
       {visao === "pit" && <AnalisePit />}
@@ -280,7 +280,7 @@ export default function ModuloFollowUp({
         />
       )}
       {/* saymon (Usinagem) abre direto nas Coletas — pedido do usuário. */}
-      {visao === "databook" && <DataBook somenteLeitura={perfil === "follow_up"} />}
+      {visao === "databook" && <DataBook />}
       {visao === "recebimento" && <RecebimentoEstoque telaCheia={telaCheia} />}
       {visao === "coletas" && <Consulta key="coletas" inicial="coletas" soColetas />}
       {visao === "cortados" && (

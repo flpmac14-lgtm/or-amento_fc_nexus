@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { contaTotem, podePlanejarOP } from "@/lib/acesso";
 import { podeVerFinanceiro } from "@/lib/financeiro";
+import { contaPcp } from "@/lib/pcp";
 import { emailParaLogin } from "@/lib/loginInterno";
 import { MOTIVO_FORA_DA_OP, etapaForaDaOP, numeroOP, type EtapaModelo } from "@/lib/producao";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
@@ -91,7 +92,7 @@ export async function GET(request: NextRequest) {
       abertos: abertos.data ?? [],
       podeEditar: podePlanejarOP(user),
       // flpmac14 muda a ordem até das etapas já apontadas — pedido do usuário (16/11/2026).
-      moverApontadas: podeVerFinanceiro(user.email),
+      moverApontadas: podeVerFinanceiro(user.email) || contaPcp(user), // + marcelo (PCP), 22/12/2026
       agora: new Date().toISOString(),
     });
   } catch (e) {
@@ -322,7 +323,7 @@ export async function POST(request: NextRequest) {
       // ainda tem fabricação, Dobra incluída (pula "Pronto" e os que só faltam Jato/Pintura,
       // que não entram na OP). simular=true só devolve a lista.
       case "gerar_padrao_lote": {
-        if (!podeVerFinanceiro(user.email)) return erro("Só o flpmac14 gera OP em lote.", 403);
+        if (!podeVerFinanceiro(user.email) && !contaPcp(user)) return erro("Só o flpmac14 e o PCP geram OP em lote.", 403);
         const etapas = limparEtapas(b.etapas);
         if (typeof etapas === "string") return erro(etapas);
         const { centros } = await cadastros(admin);
@@ -532,7 +533,7 @@ export async function POST(request: NextRequest) {
       }
       // Excluir apontamento — pedido do usuário (16/11/2026): só o flpmac14.
       case "excluir_apontamento": {
-        if (!podeVerFinanceiro(user.email)) return erro("Só o flpmac14 exclui apontamento.", 403);
+        if (!podeVerFinanceiro(user.email) && !contaPcp(user)) return erro("Só o flpmac14 e o PCP excluem apontamento.", 403);
         const apId = String(b.apontamento_id ?? "");
         const { data: ap } = await comRetentativa(() =>
           admin.from("prod_apontamentos").select("id, etapa_id, op_id, encerrou_etapa, operador_nome, inicio, tipo").eq("id", apId).maybeSingle(),

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { contaTotem, perfilModulo } from "@/lib/acesso";
 import { podeVerFinanceiro } from "@/lib/financeiro";
+import { contaPcp } from "@/lib/pcp";
 import { emailParaLogin } from "@/lib/loginInterno";
 import { SETORES_INTERNO, listaMotivosRefugo, numeroOP, type Apontamento, type Operador } from "@/lib/producao";
 import { criarClienteSupabaseAdmin } from "@/lib/supabase/admin";
@@ -258,7 +259,7 @@ export async function POST(request: NextRequest) {
   const admin = criarClienteSupabaseAdmin();
   try {
     const cad = await cadastros(admin);
-    if (typeof b.acao === "string" && b.acao.startsWith("editar_")) return await editar(admin, b, origem, podeVerFinanceiro(user.email));
+    if (typeof b.acao === "string" && b.acao.startsWith("editar_")) return await editar(admin, b, origem, podeVerFinanceiro(user.email) || contaPcp(user));
     const cracha = String(b.cracha ?? "").replace(/\D/g, "");
     const op: Operador | undefined = cad.operadores.find((o) => o.ativo && o.cracha.replace(/\D/g, "") === cracha);
     if (!cracha || !op) return erro("Crachá não encontrado. Confira o número ou procure o PCP.", 404);

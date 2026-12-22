@@ -10,16 +10,18 @@
 import type { User } from "@supabase/supabase-js";
 import { ACESSO_PINTURA } from "@/lib/acesso";
 import { podeVerFinanceiro } from "@/lib/financeiro";
+import { contaPcp, emailPcp } from "@/lib/pcp";
 import type { ColunaControleObras, ValorControleObras } from "@/lib/types";
 
 export const ROTA_PINTURA = "/pintura";
 
 export function podeVerPintura(user: Pick<User, "email" | "app_metadata"> | null | undefined): boolean {
-  return podeVerFinanceiro(user?.email) || user?.app_metadata?.acesso === ACESSO_PINTURA;
+  // 22/12/2026: também o marcelo (PCP) — lib/pcp.ts.
+  return podeVerFinanceiro(user?.email) || user?.app_metadata?.acesso === ACESSO_PINTURA || contaPcp(user);
 }
 
 export function podeCorrigirPintura(email: string | null | undefined): boolean {
-  return podeVerFinanceiro(email);
+  return podeVerFinanceiro(email) || emailPcp(email);
 }
 
 export type AbaPintura = "estoque" | "tinta";

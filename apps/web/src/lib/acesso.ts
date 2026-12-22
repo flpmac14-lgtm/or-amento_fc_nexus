@@ -6,6 +6,7 @@
 import type { User } from "@supabase/supabase-js";
 import type { PerfilModulo } from "@/lib/abasFollowUp";
 import { EMAIL_FINANCEIRO } from "@/lib/financeiro";
+import { contaPcp } from "@/lib/pcp";
 
 export const ACESSO_SO_FOLLOW_UP = "follow_up";
 
@@ -104,7 +105,8 @@ export function acessoProjeto(user: Pick<User, "app_metadata"> | null | undefine
 // só ele (flpmac14), o Jeferson e o Diego (perfil "consulta"). Conferido também
 // na rota /api/follow-up/hora-extra.
 export function podeSolicitarHoraExtra(user: Pick<User, "app_metadata" | "email"> | null | undefined): boolean {
-  return (user?.email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO || user?.app_metadata?.acesso === ACESSO_CONSULTA;
+  // 22/12/2026: também o marcelo (PCP, acesso inteiro à produção — lib/pcp.ts).
+  return (user?.email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO || user?.app_metadata?.acesso === ACESSO_CONSULTA || contaPcp(user);
 }
 
 // Aba Almoxarifado — pedido do usuário (28/10/2026): todo mundo VÊ (só olha o
@@ -118,7 +120,8 @@ export function podeVerFornecedores(user: Pick<User, "app_metadata" | "email"> |
 }
 
 export function podeEditarAlmoxarifado(user: Pick<User, "app_metadata" | "email"> | null | undefined): boolean {
-  return (user?.email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO || user?.app_metadata?.acesso === ACESSO_ALMOXARIFADO;
+  // 22/12/2026: também o marcelo (PCP, acesso inteiro à produção — lib/pcp.ts).
+  return (user?.email ?? "").trim().toLowerCase() === EMAIL_FINANCEIRO || user?.app_metadata?.acesso === ACESSO_ALMOXARIFADO || contaPcp(user);
 }
 
 // Ordens de produção + totem de apontamento — pedido do usuário (07/11/2026).

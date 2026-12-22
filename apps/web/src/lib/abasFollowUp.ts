@@ -61,7 +61,8 @@ export type ValorVisao = (typeof VISOES)[number]["valor"];
 // "pintura" (felipe) = Consulta + Pintura.
 // "follow_up" (marcelo, PCP) — pedido do usuário (19/10/2026): tudo pra consulta
 // (Usinagem, Caldeiraria, Pintura, Data book, Recebimento, Cortados, QUALIDADE),
-// sem apontar (ver somenteLeitura em components/ModuloFollowUp.tsx); Financeiro não.
+// sem apontar; Financeiro não. 22/12/2026: acesso inteiro à produção, apontando
+// e editando também (lib/pcp.ts) — Financeiro continua de fora.
 // "almoxarifado" (leandro) = Almoxarifado + Consulta (pedidos) + Coletas.
 export type PerfilModulo = "total" | "follow_up" | "projeto" | "corte" | "usinagem" | "qualidade" | "consulta" | "pintura" | "almoxarifado";
 

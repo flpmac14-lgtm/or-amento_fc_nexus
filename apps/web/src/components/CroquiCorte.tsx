@@ -39,6 +39,7 @@ import { GaleriaImagens } from "@/components/FollowUpDetalhe";
 import CroquiApontar from "@/components/CroquiApontar";
 import CroquiRelatorioEdicoes from "@/components/CroquiRelatorioEdicoes";
 import { podeVerFinanceiro } from "@/lib/financeiro";
+import { contaPcp } from "@/lib/pcp";
 
 // Modo Apontar (cartões + lote, pedido do usuário 19/11/2026) × Planilha.
 const CHAVE_MODO = "fcnexus.croquicorte.modo";
@@ -327,8 +328,8 @@ export default function CroquiCorte({ telaCheia = false }: { telaCheia?: boolean
         if (!ativo || !data.user) return;
         if (data.user.email) setEditadoPor(emailParaLogin(data.user.email));
         const perfil = perfilModulo(usuarioEfetivo(data.user));
-        setPodeCorrigir(perfil === "total" || perfil === "projeto");
-        setSouAdmin(podeVerFinanceiro(usuarioEfetivo(data.user).email));
+        setPodeCorrigir(perfil === "total" || perfil === "projeto" || perfil === "follow_up");
+        setSouAdmin(podeVerFinanceiro(usuarioEfetivo(data.user).email) || contaPcp(usuarioEfetivo(data.user)));
         // João e Honório abrem no modo Apontar; quem já escolheu, fica na escolha.
         let salvo: string | null = null;
         try {
